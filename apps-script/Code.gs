@@ -10,7 +10,7 @@ const HEALTH_FOLDER_ID = '11ZqEDGtCu4jD-zLe8nIA5ZBN-NwJIPU0'; // Drive > Health
 const COACH_FOLDER_ID = '1D-r9zyMclFmyt9OgthgF-1zKnyUSVjSG';  // Drive > Health > Coach
 const SHEET_NAME = 'Coach Log';
 const PROFILES = ['jack', 'jacky'];
-const VERSION = 5; // v5: gym and sub columns. No auto-delete: logged sets are never removed by the backend.
+const VERSION = 7; // v7: delete_day removes that day's set rows and session rows after an in-app confirm. v6: settings JSON up to 45000 characters, over-long values refused. v5: gym and sub columns.
 const COLS = ['date', 'exercise', 'load', 'reps', 'failure_type', 'rest_time', 'notes', 'set_id', 'logged_at',
   'drops', 'added_load', 'bodyweight', 'total_load', 'left_reps', 'right_reps', 'edited_at', 'workout', 'gym', 'sub'];
 const SESSION_COLS = ['date', 'finished_at', 'day', 'sets', 'exercises', 'notes', 'session_id', 'gym'];
@@ -43,6 +43,7 @@ function doGet(e) {
       program: readText_(profile + '-program.md'),
       library: readText_(profile + '-exercise-library.md'),
       version: VERSION,
+      max_setting: MAX_SETTING_JSON,
       rows: readRows_(profile, MAX_ROWS_RETURNED),
       sessions: readTable_(profile, 'sessions_', SESSION_COLS, 60),
       settings: readSettings_(profile)
@@ -68,6 +69,7 @@ function doPost(e) {
     if (b.action === 'edit') return json_(edit_(profile, String(b.set_id || ''), b.fields || {}));
     if (b.action === 'session_edit') return json_(sessionEdit_(profile, String(b.session_id || ''), b.fields || {}, !!b.delete));
     if (b.action === 'finish') return json_(finish_(profile, b.session || {}));
+    if (b.action === 'delete_day') return json_(deleteDay_(profile, String(b.day || ''), String(b.date || '')));
     if (b.action === 'setting') return json_(setSetting_(profile, String(b.scope || ''), String(b.key || ''), b.value));
     if (b.action === 'putfile') return json_(putFile_(String(b.name || ''), String(b.content || '')));
     return json_({ ok: false, error: 'unknown action' });
@@ -91,6 +93,7 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+const MAX_SETTING_JSON = 45000; // v119: under the 50000-character cell limit
 function clean_(v, n) {
   return String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().slice(0, n || 200);
 }
@@ -174,7 +177,10 @@ function readSettings_(profile) {
 function setSetting_(profile, scope, key, value) {
   scope = clean_(scope, 120); key = clean_(key, 40);
   if (!scope || !key) return { ok: false, error: 'scope and key required' };
-  const v = clean_(value, 500);
+  // v119 (change A): JSON lists need room; an over-long value is refused instead of being cut, so a list is never silently damaged.
+  const raw = String(value == null ? '' : value).replace(/[\r\n]+/g, ' ').trim(), lim = /^[\[{]/.test(raw) ? MAX_SETTING_JSON : 500;
+  if (raw.length > lim) return { ok: false, error: 'value too long (' + raw.length + ' of ' + lim + ' characters); nothing saved' };
+  const v = raw;
   const sh = ensureTab_(getSheet_(), 'settings_' + profile, SETTING_COLS);
   const last = sh.getLastRow();
   if (last >= 2) {
@@ -319,6 +325,38 @@ function undo_(profile, setId) {
     if (ids[i][0] === setId) { sh.deleteRow(i + 2); return { ok: true, removed: setId }; }
   }
   return { ok: true, removed: null }; // already gone: treat as success so queued undos clear
+}
+
+
+/** Delete every set row and session row for one workout day. Only called after the user confirms in the app. */
+function deleteDay_(profile, day, date) {
+  day = clean_(day, 20);
+  if (!/^W\d+-(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(day)) return { ok: false, error: 'day required' };
+  date = clean_(date, 10);
+  const removedSets = [];
+  const sh = getTab_(getSheet_(), profile);
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    const vals = sh.getRange(2, 1, last - 1, COLS.length).getDisplayValues();
+    const wi = COLS.indexOf('workout'), di = COLS.indexOf('date'), idi = COLS.indexOf('set_id');
+    for (let i = vals.length - 1; i >= 0; i--) {
+      const w = vals[i][wi], d = vals[i][di];
+      const hit = w === day || (date && d === date && (!w || w === day));
+      if (hit) { sh.deleteRow(i + 2); removedSets.push(vals[i][idi]); }
+    }
+  }
+  const removedSessions = [];
+  const ssh = ensureTab_(getSheet_(), 'sessions_' + profile, SESSION_COLS);
+  const slast = ssh.getLastRow();
+  if (slast >= 2) {
+    const vals = ssh.getRange(2, 1, slast - 1, SESSION_COLS.length).getDisplayValues();
+    const di = SESSION_COLS.indexOf('day'), dti = SESSION_COLS.indexOf('date'), idi = SESSION_COLS.indexOf('session_id');
+    for (let i = vals.length - 1; i >= 0; i--) {
+      const hit = vals[i][di] === day && (!date || vals[i][dti] === date);
+      if (hit) { ssh.deleteRow(i + 2); removedSessions.push(vals[i][idi]); }
+    }
+  }
+  return { ok: true, removed_sets: removedSets, removed_sessions: removedSessions };
 }
 
 /** Lets Coach update program/library files: only the four allowed names in Health/Coach. */

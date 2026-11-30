@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 155; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 156; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -152,13 +152,14 @@ function keepTag(sid, f) { // an edit rewrites notes: put the set's gym tag back
   const r = viewRows(true, true).find(x => x.set_id === sid);
   if (r && r._gtag && !GYM_RE.test(String(f.notes || '')) && !String(f.notes || '').includes(r._gtag)) f.notes = ((f.notes || '') + ' ' + r._gtag).trim();
 }
-const NEW_ACTIONS = ['edit', 'finish', 'setting'];
+const NEW_ACTIONS = ['edit', 'finish', 'setting', 'delete_day'];
 let flushing = false, warnedOld = false;
 function bodyFor(it) {
   if (it.action === 'log') return { action: 'log', profile: it.profile, set: it.set };
   if (it.action === 'undo') return { action: 'undo', profile: it.profile, set_id: it.set_id };
   if (it.action === 'edit') return { action: 'edit', profile: it.profile, set_id: it.set_id, fields: it.fields };
   if (it.action === 'finish') return { action: 'finish', profile: it.profile, session: it.session };
+  if (it.action === 'delete_day') return { action: 'delete_day', profile: it.profile, day: it.day, date: it.date };
   return { action: 'setting', profile: it.profile, scope: it.scope, key: it.key, value: it.value };
 }
 async function flush() {
@@ -367,6 +368,9 @@ function warmSlots(ex) {
   return { plan, done, used, bySlot, left: free.filter(k => !bySlot[k]), extra: done.slice(free.length), work };
 }
 const delBtn = r => '<button type="button" class="sdel" data-del="' + esc(r.set_id) + '" aria-label="Delete this set">&times;</button>';
+const delPlanBtn = (ex, kind, i) => '<button type="button" class="sdel" data-del-plan="' + esc(ex.canonical) + '" data-del-kind="' + kind + '" data-del-i="' + i + '" aria-label="Remove this set from today">&times;</button>';
+function warmSkipped(ex) { return new Set(String(dayVal(ex, 'wskip') || '').split(',').map(s => s.trim()).filter(Boolean).map(Number)); }
+function skipWarmSlot(ex, k) { const s = warmSkipped(ex); s.add(+k); setDayVal(ex, 'wskip', [...s].sort((a, b) => a - b).join(',')); }
 // All warm-ups for the exercise sit in one gold 'Warm-up' group above the numbered working sets.
 function warmRowsHTML(ex, worked) {
   const ws = warmSlots(ex), plan = ws.plan, name = esc(ex.canonical), prm = primerOf(ex), pd = primeDone(ex);
@@ -380,7 +384,8 @@ function warmRowsHTML(ex, worked) {
     if (ws.used[k] != null) { const n = ws.work.findIndex(r => r.set_id === ws.used[k]) + 1;
       h += '<li class="plan wrm used" data-use="' + esc(ws.used[k]) + '"><div class="srow"><span class="sn">W</span><span class="val">' + esc(w.w) + '</span><span class="val">' + esc(w.nTxt || w.n) + '</span><span></span><span class="lg on" aria-label="Used as a working set">&#10003;</span></div><div class="s2 wuse">Logged as working set ' + n + '</div></li>'; return; }
     const dd = d && d.k === wDraftKey(ex, k) ? d : null, wv = dd && dd.load ? dd.load : w.w, nv = dd && dd.reps ? dd.reps : (w.nTxt || w.n);
-    h += '<li class="plan wrm"><div class="srow"><span class="sn">W</span><span class="val" data-f="w">' + esc(wv) + '</span><span class="val" data-f="r">' + esc(nv) + '</span><span></span>' +
+    if (warmSkipped(ex).has(k)) return;
+    h += '<li class="plan wrm"><div class="srow"><span class="sn">W</span><span class="val" data-f="w">' + esc(wv) + '</span><span class="val" data-f="r">' + esc(nv) + '</span>' + delPlanBtn(ex, 'warm', k) +
       '<button class="lg" data-wu="' + k + '" data-ex="' + name + '" aria-label="Log warm-up ' + (k + 1) + ' of ' + plan.length + '"' + ((k === ws.left[0] || testOn()) && isToday() ? '' : ' disabled') + '></button></div>' + pl(wv) + (w.cue ? '<div class="s2 wcue">' + esc(w.cue) + '</div>' : '') + '</li>';
   });
   h += ws.extra.map(logged).join('');
@@ -418,7 +423,7 @@ function setsHTML(ex) {
     h += '<li class="plan' + (tb ? ' hasq' : '') + '"><div class="srow"><span class="sn">' + (i + 1) + (tb ? '<span class="tqs">' + tb + '</span>' : '') + '</span>' +
       '<span class="val sug" data-f="w">' + esc(wShow) + '</span><span class="val sug" data-f="' + (ex.single ? 'L' : 'r') + '">' +
         (ex.single ? (sg && sg.repsL && !st ? '<span data-f="L">L' + esc(sg.repsL) + '</span>/<span data-f="R">R' + esc(sg.repsR) + '</span>' : '<span data-f="L">' + esc(rShow) + '</span>') : esc(rShow)) + '</span>' +
-      '<span></span>' +
+      delPlanBtn(ex, 'work', i) +
       '<button class="lg" data-log="' + i + '" data-ex="' + name + '" aria-label="Log this set"' + ((isNext || testOn()) && isToday() ? '' : ' disabled') + '></button></div>' +
       (plateLine(ex, w) ? '<div class="s2 plt">Plates: ' + esc(plateLine(ex, w)) + '</div>' : '') +
       prevHTML(ls, i) + '</li>'; // v144 (Jack, Nov 11): no estimate sentence under the row; the weight and reps already show it. v145 (Jack, Nov 12): no down-arrow on unlogged planned sets; it was unclear until after the set was logged
@@ -937,7 +942,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }
@@ -1223,9 +1228,19 @@ function repModel(ex) {
 // Estimate for a load in the editor or the arrows: the model when there is history, else the planned target moved by the e1RM blend. Rough guesses carry a snapped weight that lands mid-range.
 // v144 (Jack, Nov 11, 2026): with a planned target, the estimate is anchored to it. The target's Epley/Brzycki e1RM gives the reps at the new
 // weight, so a small change moves the reps a little (lying leg curl 125 x 12 -> 128 x 11, not 9). The history model only fills in when there is no target.
+// v156 (Jack, Nov 30): when the chosen load differs from the target, scale reps with Brzycki only (1RM = w*36/(37-r); reps = 37 - 36*w2/1RM), rounded down. The Epley blend was overshooting (60 x 8 at 55 -> 11; Brzycki gives 10).
+function brzyckiRepsAt(tw, treps, w) {
+  const r0 = +treps; if (!(tw > 0) || !(w > 0) || !(r0 >= 1)) return null;
+  const r = Math.min(r0, 36), e1 = tw * 36 / (37 - r); if (!(e1 > 0)) return null;
+  return 37 - 36 * w / e1;
+}
+function clampEstReps(ex, raw) {
+  let cap = 20; try { const rg = repRange(ex); if (rg && rg[1]) cap = rg[1] + 3; } catch (e) {}
+  return Math.max(1, Math.min(cap, Math.floor(raw)));
+}
 function estAt(ex, w, tw, treps) {
   const m = repModel(ex); let o = null, src = 'model';
-  if (tw > 0 && treps > 0) { const e = e1Of(tw, treps), r = repsFromE1(e, w); o = { reps: Math.max(2, Math.min(20, Math.round(r))), rough: w < tw * 0.85 || w > tw * 1.15 || r < 2 || r > 20 }; src = 'target'; }
+  if (tw > 0 && treps > 0) { const r = brzyckiRepsAt(tw, treps, w); if (r != null) { o = { reps: clampEstReps(ex, r), rough: w < tw * 0.85 || w > tw * 1.15 || r < 1 || r > 20 }; src = 'target'; } }
   else if (m) o = m.at(w);
   if (!o) return null;
   if (o.rough) {
@@ -1364,6 +1379,14 @@ function removePlanned(name) {
   const extra = +dayVal(ex, 'extra') || 0;
   if (extra > 0) setDayVal(ex, 'extra', extra > 1 ? String(extra - 1) : '');
   else setDayVal(ex, 'skip', String((+dayVal(ex, 'skip') || 0) + 1));
+}
+// v156: X on an unlogged planned working set drops one from today's plan; X on an unlogged planned warm-up hides that slot today.
+function removePlanSlot(name, kind, i) {
+  const ex = cardsFor().find(x => x.canonical === name); if (!ex) return;
+  if (kind === 'warm') { skipWarmSlot(ex, i); return; }
+  const left = plannedCount(ex) - rowsFor(ex, true).length;
+  if (left <= 0) return toast('No unlogged sets left. To delete a logged set, tap its X.');
+  removePlanned(ex.canonical);
 }
 // Exercise menu (v113): RP-style compact list anchored at the three dots. Closes on an option tap or an outside tap.
 let menuEx = null, menuBtn = null;
@@ -1855,7 +1878,8 @@ function render() {
   main.querySelectorAll('details.cn').forEach(d => d.addEventListener('toggle', () => { const cb = d.querySelector('.cnbtn'); if (cb) cb.setAttribute('aria-label', d.open ? 'Collapse instructions' : 'Expand instructions'); const m = jget(cnKey(), {}); m[d.dataset.cn] = d.open; jset(cnKey(), m); }));
   gymBind(main);
   main.onclick = e => {
-    const dxb = e.target.closest('[data-del]'); if (dxb) { e.stopPropagation(); askDelete(dxb.dataset.del); return; } // v148: X on every logged set row
+    const dxb = e.target.closest('[data-del]'); if (dxb) { e.stopPropagation(); askDelete(dxb.dataset.del); return; } // v148: X on a logged set
+    const dpb = e.target.closest('[data-del-plan]'); if (dpb) { e.stopPropagation(); removePlanSlot(dpb.dataset.delPlan, dpb.dataset.delKind, +dpb.dataset.delI); return; } // v156: X on an unlogged planned set
     const plb = e.target.closest('[data-pl]'); if (plb) { const d = plb.parentElement.querySelector('.wup'); if (d) d.hidden = !d.hidden; return; }
     if (e.target.closest('details.wu') || e.target.closest('details.cn > summary') || e.target.closest('.gymrow')) return;
     const tqb = e.target.closest('[data-tq]'); if (tqb) { openTech(tqb.dataset.tq); return; }
@@ -1970,6 +1994,38 @@ async function finishWorkout(asked) {
   } catch (e) { console.warn('reorder', e); }
   LS.removeItem(WSK());
   sig = ''; applyState(S, true); endQuoteShow();
+}
+function canDeleteDay() {
+  if (!S || !viewId) return { on: false, why: '' };
+  const ws = wStatus()[viewId], n = workoutRows().length;
+  if (canLog() && !ws) return { on: false, why: 'Finish this workout first. You can delete it after it is done.' };
+  if (!ws && !n) return { on: false, why: 'Nothing logged for this day' };
+  return { on: true, why: '' };
+}
+function purgeDayLocal(day, date) {
+  const keepRow = r => widOf(r) !== day && !(date && r.date === date && (!r.workout || r.workout === day));
+  if (S && S.rows) S.rows = S.rows.filter(keepRow);
+  if (S && S.sessions) S.sessions = S.sessions.filter(s => s.day !== day);
+  if (testOn()) return; // test mode never rewrites the real phone cache
+  try {
+    const p = P;
+    const c = jget('coach_cache_' + p, null); if (c) { if (c.rows) c.rows = c.rows.filter(keepRow); if (c.sessions) c.sessions = c.sessions.filter(s => s.day !== day); jset('coach_cache_' + p, c); }
+    const h = jget(HK(p), null); if (h && h.rows) { h.rows = h.rows.filter(keepRow); jset(HK(p), h); }
+  } catch (e) {}
+}
+async function deleteWorkout() {
+  const c = canDeleteDay(); if (!c.on) return toast(c.why || 'This workout cannot be deleted yet.');
+  const rs = workoutRows(), n = rs.length;
+  const title = 'Delete ' + wLabel(viewId) + '?';
+  const body = n ? 'Are you sure? The ' + n + (n === 1 ? ' set' : ' sets') + ' you logged for this day will be permanently removed from your log.' : 'Are you sure? This day\'s workout record will be removed.';
+  if (!(await askBox({ title, body, ok: 'Delete this workout', danger: true }))) return;
+  const day = viewId, date = ((S.sessions || []).find(s => s.day === day) || {}).date || (rs[0] && rs[0].date) || S.today;
+  const ids = rs.map(r => r.set_id).filter(Boolean);
+  const q = getQ().filter(x => !(x.action === 'log' && x.set && ids.includes(x.set.set_id)) && !(x.action === 'edit' && ids.includes(x.set_id)) && !(x.action === 'undo' && ids.includes(x.set_id)) && !(x.action === 'finish' && x.session && x.session.day === day));
+  setQ(q);
+  enqueue({ action: 'delete_day', day, date });
+  purgeDayLocal(day, date);
+  sig = ''; applyState(S, true); window.scrollTo(0, 0);
 }
 async function skipWorkout() {
   if (!canLog()) return toast('Only the next workout (' + wLabel(loggableId()) + ') can be skipped.');
@@ -2086,8 +2142,10 @@ $('cal').onclick = openCal;
 // Header ⋮ workout menu (RP style). Items: [id, label, enabled?, action]. Add future items here.
 function wmItems() {
   const ws = wStatus()[viewId], next = viewId === loggableId() || (testOn() && !ws);
+  const del = canDeleteDay();
   return [
     { id: 'skip', label: 'Skip workout', on: !!S && next && !ws, why: ws ? 'Already ' + ws.state : 'Only the next workout (' + wLabel(loggableId()) + ') can be skipped', run: skipWorkout },
+    { id: 'delday', label: 'Delete this workout', on: !!S && del.on, why: del.why, run: deleteWorkout },
     { id: 'gym', label: 'Modify gym (current: ' + (S ? viewGymName() : '') + ')', on: !!S, why: '', run: openGymPick },
     { id: 'prog', label: 'Progress: weekly sets', on: !!S, why: '', run: openProg },
     { id: 'add', label: 'Add exercise', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: openAdd }
