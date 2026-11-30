@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 154; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 155; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -937,7 +937,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }
@@ -2566,10 +2566,23 @@ function restNotify(t) {
     if (Notification.permission === 'default') Notification.requestPermission().then(go, () => {}); else go();
   } catch (e) {}
 }
+// v155 (Jack, Nov 30, 2026): a week note or program 'Warm-ups: rest 60 to 90 seconds ...' sets the rest
+// between planned warm-up sets. The usual rest target still applies before the top set and between working sets.
+function warmupRestOf(ex) {
+  let t = null;
+  try { weekNotesFor(ex).forEach(n => { if (n.warmup_rest_target_sec) t = n.warmup_rest_target_sec; }); } catch (e) {}
+  if (t == null && ex && ex.note && ex.note.warmup_rest_target_sec) t = ex.note.warmup_rest_target_sec;
+  return t;
+}
 function nextTarget(name) {
   const list = cardsFor(), n = P_.norm(name);
   const ex = list.find(x => keysOf(x).has(n)) || exFor(name); if (!ex) return { target: 120, next: '' };
   const normal = ex.note.rest_target_sec || 120;
+  const wu = warmupRestOf(ex), last = recentLast();
+  if (wu && last && isWarm(last) && keysOf(ex).has(P_.norm(last.exercise))) {
+    const planN = coachWarm(ex).length, loggedN = warmRowsToday(ex).length;
+    if (planN && loggedN < planN) return { target: Math.max(MIN_REST, wu), next: 'next: ' + ex.canonical + ' warm-up' };
+  }
   const idx = list.findIndex(x => P_.norm(x.canonical) === P_.norm(ex.canonical));
   const done = idx >= 0 ? rowsFor(ex, true).length : 0;
   if (idx < 0 || done < plannedCount(ex)) return { target: Math.max(MIN_REST, normal), next: idx < 0 ? '' : 'next: ' + ex.canonical + ' set ' + (done + 1) };
