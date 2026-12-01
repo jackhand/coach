@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 160; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 161; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -555,6 +555,7 @@ function putSetting(scope, key, value) {
 // v158 (Jack, Dec 1, 2026): at most one warm-up block per workout, always first, before the first exercise.
 // Settings scope 'wblock', key = workout id, value { rows: [{ id, name, details? }] }. Presence means the block is on (even with no rows).
 // v159: program.md 'Warm-up block:' list seeds the block when there is no saved setting. { off: true } means the user deleted it, so the program list does not come back. Going forward only: past workouts are not migrated. Related warm-ups (lighter sets of the same lift) stay in that exercise's card.
+// v161: each block row is one set. The only log control is a check mark (done/not done); no weight, reps, or log window. A check is stored as a warm-up log ([wb:id], reps '\u2713') so it syncs like other logs and still does not count toward suggestions or weekly sets. Row text is a short cue, not a set/rep count. Duplicate rows are extra sets.
 function wblockOf() { return sJSON('wblock', viewId, null); }
 function programWblock() {
   const plan = ((days[dayKey] || {}).wblock) || [];
@@ -620,35 +621,39 @@ async function wblockMenu(rowId) {
   const v = await choose({ title: 'Warm-up block', options: [{ v: 'add', label: 'Add exercise' }] });
   if (v === 'add') openAddWblock();
 }
-function logWblock(rowId) {
+function toggleWblock(rowId) {
   if (!canLog()) return msgPop('Skip the previous workout first.');
   const row = wblockRows().find(r => r.id === rowId); if (!row) return;
+  const cur = wblockSet(row);
   audio();
-  const now = Date.now(), t = getT();
-  restSnap = t && !t.hidden && !t.firstSide ? Object.assign({}, t) : null;
-  prevRest = t && !t.hidden ? (now - t.start) / 1000 : null;
-  if (t && !t.hidden) { t.hidden = true; t.firstSide = false; setT(t); }
-  formWb = rowId;
-  openForm(-1, now, null, wblockEx(row));
+  if (cur) { deleteSet(cur.set_id, false); return; }
+  const c = catFind(row.name), name = (c && c.name) || row.name;
+  const now = Date.now();
+  const set = { set_id: uid(), client_ts: now, exercise: name, workout: viewId, load: '', reps: '\u2713', failure_type: 'warm-up', notes: '[wb:' + row.id + ']', drops: '', added_load: '', left_reps: '', right_reps: '' };
+  const firstNoStart = !workoutRows().length && !manualStart();
+  if (firstNoStart) jset(WSK(), { wid: viewId, ts: now });
+  enqueue({ action: 'log', date: S.today, set });
+  update();
+  const aft = () => {};
+  if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return;
 }
+function logWblock(rowId) { toggleWblock(rowId); }
 function wblockHTML() {
   if (!wblockOn()) return '';
   const rows = wblockRows();
   const rowH = row => {
-    const ex = wblockEx(row), r = wblockSet(row), name = esc(row.name);
+    const r = wblockSet(row), name = esc(row.name), on = !!r, can = canLog();
     const menu = '<button type="button" class="menu-btn" data-wb-row="' + esc(row.id) + '" aria-label="Row menu">&#8943;</button>';
     const det = row.details ? '<span class="wbdet">' + esc(row.details) + '</span>' : '';
     const grip = '<span class="grip" aria-label="Drag to reorder">&#8801;</span><span class="wbnamewrap"><span class="wbname">' + name + '</span>' + det + '</span>';
-    if (r) return '<li class="wbrow logged" data-wbid="' + esc(row.id) + '" data-sid="' + esc(r.set_id) + '">' + grip + '<span class="val">' + esc(r.load || '-') + '</span><span class="val">' + esc(r.reps) + '</span>' + delBtn(r) + '<span class="lg on">&#10003;</span>' + menu + (r.pending || noteTxt(r) ? '<div class="s2" style="grid-column:2/-1">' + [r.pending ? 'pending sync' : '', esc(noteTxt(r))].filter(Boolean).join(' · ') + '</div>' : '') + '</li>';
-    const on = canLog();
-    return '<li class="wbrow plan" data-wbid="' + esc(row.id) + '">' + grip + '<span class="sn">W</span><span></span>' +
-      '<button type="button" class="sdel" data-wb-rm="' + esc(row.id) + '" aria-label="Remove this row">&times;</button>' +
-      '<button type="button" class="lg" data-wb-log="' + esc(row.id) + '" aria-label="Log warm-up: ' + name + '"' + (on ? '' : ' disabled') + '></button>' + menu + '</li>';
+    const chk = '<button type="button" class="lg' + (on ? ' on' : '') + '" data-wb-log="' + esc(row.id) + '" aria-label="' + (on ? 'Unmark done: ' : 'Mark done: ') + name + '"' + (can ? '' : ' disabled') + '>' + (on ? '&#10003;' : '') + '</button>';
+    return '<li class="wbrow' + (on ? ' logged' : ' plan') + '" data-wbid="' + esc(row.id) + '">' + grip + chk + menu + '</li>';
   };
-  return '<div id="wblock" class="wblock"><h2><span class="ttl"><span class="tn">Warm-up</span><span class="tm">Before the first exercise. Logged as warm-ups, not counted in suggestions or weekly sets.</span></span><button type="button" class="menu-btn" data-wb-menu aria-label="Warm-up block menu">&#8943;</button></h2><div class="cbody">' +
-    (rows.length ? '<ul class="wblist">' + rows.map(rowH).join('') + '</ul>' : '<div class="wbempty">No exercises yet. Add any exercise from the library. Adding the same one again creates another row.</div>') +
+  return '<div id="wblock" class="wblock"><h2><span class="ttl"><span class="tn">Warm-up</span><span class="tm">Each row is one set. Check it off when it is done. Not counted in suggestions or weekly sets.</span></span><button type="button" class="menu-btn" data-wb-menu aria-label="Warm-up block menu">&#8943;</button></h2><div class="cbody">' +
+    (rows.length ? '<ul class="wblist">' + rows.map(rowH).join('') + '</ul>' : '<div class="wbempty">No exercises yet. Add any exercise from the library. Adding the same one again creates another row, which is another set.</div>') +
     '<button type="button" class="btn sec wbadd" data-wb-add>Add exercise</button></div></div>';
 }
+
 let wbDrag = null;
 function saveWblockOrder(list) {
   const ids = [...list.querySelectorAll('.wbrow')].map(r => r.dataset.wbid);
@@ -695,7 +700,7 @@ function enableWbDrag(box) {
     h.addEventListener('pointerdown', e => { if (drag || wbDrag) return; e.preventDefault(); e.stopPropagation(); start(row, e.clientY); });
     row.addEventListener('pointerdown', e => {
       if (e.target.closest('.menu-btn, button, a, .sdel, .lg') || drag || wbDrag) return;
-      if (row.dataset.sid && !e.target.closest('.grip')) return; // a hold on a logged set opens Delete set, same as other logged rows
+      if (!e.target.closest('.grip')) return; // only the handle starts a row drag; a tap on the check toggles done
       cancel(); pend = { x: e.clientX, y: e.clientY, row };
       timer = setTimeout(() => { timer = null; if (pend) start(pend.row, pend.y); }, 450);
     });
@@ -1117,7 +1122,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, primerInBlock, primerOf, wbOf, isFirstEx };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, primerInBlock, primerOf, toggleWblock, wbOf, isFirstEx };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }
@@ -2080,7 +2085,7 @@ function render() {
     const pb = e.target.closest('[data-prm]'); if (pb) { const ex = cardsFor().find(x => x.canonical === pb.dataset.ex); if (ex) { const k = +pb.dataset.prm, l = primeDone(ex); jset(primeKey(ex), l.includes(k) ? l.filter(x => x !== k) : l.concat([k])); sig = ''; render(); } return; }
     const wb = e.target.closest('[data-wu]'); if (wb) { if (!wb.disabled) { warmNext = +wb.dataset.wu; logRow(wb.dataset.ex, 0, wb.closest('li')); } return; }
     const lg = e.target.closest('[data-log]'); if (lg) { logRow(lg.dataset.ex, +lg.dataset.log, lg.closest('li')); return; }
-    const li = e.target.closest('li[data-sid]'); if (li) openEdit(li.dataset.sid); };
+    const li = e.target.closest('li[data-sid]'); if (li && !li.closest('#wblock')) openEdit(li.dataset.sid); };
   renderFinish(); markActive();
 }
 function update() {
@@ -2924,13 +2929,13 @@ function lpBind(main) {
   const fire = () => { const s0 = st; clear(); if (!s0) return; lpFired = Date.now(); try { if (navigator.vibrate) navigator.vibrate(30); } catch (er) {} setMenu(s0.sid); };
   main.onpointerdown = e => {
     clear(); if (e.button > 0) return;
-    const li = e.target.closest('li[data-sid]'); if (!li || e.target.closest('button, a, input, select, textarea')) return;
+    const li = e.target.closest('li[data-sid]'); if (!li || li.closest('#wblock') || e.target.closest('button, a, input, select, textarea')) return;
     st = { x: e.clientX, y: e.clientY, sid: li.dataset.sid };
     t = setTimeout(fire, LP_MS);
   };
   main.onpointermove = e => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) clear(); };
   main.onpointerup = main.onpointercancel = clear;
-  main.oncontextmenu = e => { if (!e.target.closest('li[data-sid]')) return; e.preventDefault(); if (st) fire(); }; // Android sends contextmenu on a long-press: open the menu right away instead of the browser's
+  main.oncontextmenu = e => { const li = e.target.closest('li[data-sid]'); if (!li || li.closest('#wblock')) return; e.preventDefault(); if (st) fire(); }; // Android sends contextmenu on a long-press: open the menu right away instead of the browser's
 }
 async function setMenu(sid) {
   const r = viewRows(true).find(x => x.set_id === sid); if (!r) return;
