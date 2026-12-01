@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 163; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 164; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -557,6 +557,7 @@ function putSetting(scope, key, value) {
 // v159: program.md 'Warm-up block:' list seeds the block when there is no saved setting. { off: true } means the user deleted it, so the program list does not come back. Going forward only: past workouts are not migrated. Related warm-ups (lighter sets of the same lift) stay in that exercise's card.
 // v161: each block row is one set. The only log control is a check mark (done/not done); no weight, reps, or log window. A check is stored as a warm-up log ([wb:id], reps '\u2713') so it syncs like other logs and still does not count toward suggestions or weekly sets. Row text is a short cue, not a set/rep count. Duplicate rows are extra sets.
 // v162: Add exercise in the block opens the library with the Warm-up type filter on. That filter can be cleared or combined with others; any library exercise can still be added.
+// v164: the row menu is Duplicate and Remove only (Add exercise stays on the block header menu). Duplicate inserts an unchecked copy of that row directly below it.
 function wblockOf() { return sJSON('wblock', viewId, null); }
 function programWblock() {
   const plan = ((days[dayKey] || {}).wblock) || [];
@@ -601,6 +602,17 @@ function removeWblockRow(id) {
   if (!saveWblock(wblockRows().filter(r => r.id !== id))) return;
   sig = ''; applyState(S, true);
 }
+function duplicateWblockRow(id) {
+  const rows = wblockRows().slice();
+  const i = rows.findIndex(r => r.id === id);
+  if (i < 0) return;
+  const src = rows[i];
+  const copy = { id: 'wb_' + uid().replace(/-/g, '').slice(0, 12), name: src.name };
+  if (src.details) copy.details = src.details;
+  rows.splice(i + 1, 0, copy);
+  if (!saveWblock(rows)) return;
+  sig = ''; applyState(S, true);
+}
 function openAddWblock() {
   if (!wblockOn()) return;
   rMode = 'wblock'; rEx = { canonical: 'warm-up block', note: {}, muscles: '', types: [] }; rScope = 'workout'; rReason = 'wblock';
@@ -614,8 +626,8 @@ function openAddWblock() {
 async function wblockMenu(rowId) {
   if (rowId) {
     const row = wblockRows().find(r => r.id === rowId); if (!row) return;
-    const v = await choose({ title: row.name, options: [{ v: 'add', label: 'Add exercise' }, { v: 'remove', label: 'Remove', cls: 'sec' }] });
-    if (v === 'add') openAddWblock();
+    const v = await choose({ title: row.name, options: [{ v: 'dup', label: 'Duplicate' }, { v: 'remove', label: 'Remove', cls: 'sec' }] });
+    if (v === 'dup') duplicateWblockRow(rowId);
     else if (v === 'remove') removeWblockRow(rowId);
     return;
   }
@@ -1125,7 +1137,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, primerInBlock, primerOf, toggleWblock, wbOf, isFirstEx };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, primerInBlock, primerOf, toggleWblock, duplicateWblockRow, removeWblockRow, wbOf, isFirstEx };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }
