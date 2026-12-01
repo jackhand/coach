@@ -37,7 +37,7 @@ main{padding:12px 12px 120px}
 .setup{font-size:14px;color:#cfd6df;background:var(--card2);border-radius:10px;padding:8px 10px;margin-top:6px}
 .setup b{color:var(--acc)}
 .ed{float:right;color:var(--blue);font-size:13px;font-weight:600}
-.sets li[data-sid]{cursor:pointer}
+.sets li[data-sid]{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .seg{display:flex;gap:6px}.seg button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card2)}
 .seg button.on{background:var(--acc);color:#06210f;font-weight:700}
 #ftimer{font-weight:800;font-size:22px;margin-bottom:6px;font-variant-numeric:tabular-nums}
@@ -554,8 +554,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=156"></script>
-<script src="exlist.js?v=156"></script>
-<script src="app.js?v=156"></script>
+<script src="parse.js?v=157"></script>
+<script src="exlist.js?v=157"></script>
+<script src="app.js?v=157"></script>
 </body>
 </html>

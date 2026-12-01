@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 156; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 157; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -322,8 +322,8 @@ function warmHTML(ex, i, list) {
 }
 // Coach warm-ups ('Warm-ups: bar x 10, 135 x 5' in the program): listed before the working sets, logged with failure type 'warm-up'.
 // v135 (Jack, Nov 9): percentage ramps ('Warm-ups: 50% x 8, 70% x 5, 80% x 3, 88% x 1-2, 95% x 1 of the top set') follow today's top-set target, snapped to real plate loads.
-function pctWarm(ex) {
-  const m = String(ex.details || '').match(/\bwarm-?ups?\s*:\s*([^.;]*%[^.;]*)/i); if (!m) return null;
+function pctWarm(ex, txt) { // v157: txt = a ramp to use instead of the program's (the first-exercise warm-up)
+  const m = txt ? [null, txt] : String(ex.details || '').match(/\bwarm-?ups?\s*:\s*([^.;]*%[^.;]*)/i); if (!m) return null;
   const it = [...m[1].matchAll(/(\d+(?:\.\d+)?)\s*%\s*x\s*(\d+)(?:\s*-\s*(\d+))?(?:\s*\(([^)]*)\))?/gi)]; // v136: '(cue)' after a step = that ramp set's note if (!it.length) return null;
   let top = 0; try { const sg = suggest(ex, 0); top = num(sg && sg.load); } catch (e) {}
   if (!top) { const pl = ex.note && ex.note.plan && ex.note.plan[1]; top = (pl && +pl.load) || 0; }
@@ -340,7 +340,12 @@ function pctWarm(ex) {
   });
   return out.length ? out : null;
 }
-function coachWarm(ex) { if (!ex || isStretch(ex)) return []; const pw = pctWarm(ex); if (pw) return pw; const b = ex.note && ex.note.warmups; if (!b || !b.length) return []; const bar = barWeight(ex); return b.map(x => ({ w: x.w === 'bar' ? bar : x.w, n: x.n })); }
+function coachWarm(ex) { if (!ex || isStretch(ex)) return []; const pw = pctWarm(ex); if (pw) return pw; const b = ex.note && ex.note.warmups; if (!b || !b.length) return firstWarm(ex); const bar = barWeight(ex); return b.map(x => ({ w: x.w === 'bar' ? bar : x.w, n: x.n })); }
+// v157 (Jack, Dec 1, 2026): the first exercise of every workout gets at least one planned warm-up row. When the program gives it none, plan one set at about 50% of today's working weight for 10.
+// Heavy compound lifts keep their longer program ramp (bench: 135 x 8, 225 x 2). Bodyweight and stretch cards are skipped when finding the first exercise.
+const FIRST_WARM = '50% x 10';
+function isFirstEx(ex) { let l = []; try { l = cardsFor(); } catch (e) { return false; } const f = l.find(x => !isStretch(x) && !x.bodyweight); return !!f && f.canonical === ex.canonical; }
+function firstWarm(ex) { if (ex.bodyweight || !isFirstEx(ex)) return []; let pw = null; try { pw = pctWarm(ex, FIRST_WARM); } catch (e) {} return pw ? pw.slice(0, 1) : []; }
 // v135 (Jack, Nov 9): 'Primer: a, b, c' in the program = short priming drills before the ramp (upper back, bench setup, legs, chest). Warm-up only: tap to check off, never logged or counted.
 // v149 (Jack, Nov 20, 2026): planned warm-up reps for any lift. A planned slot uses its own reps; else the suggested ramp step (first free-weight lift of the day); else 8, 5, 3, 2 for the 1st to 4th warm-up.
 function warmRepPlan(ex, j) {
@@ -619,14 +624,12 @@ function tripAlts(ex) {
   if (/leg curl/.test(n)) out = TRIP_ALTS.find(x => String(x[0]) === String(/leg curl/))[1];
   return out.filter(x => P_.norm(x) !== P_.norm(ex.canonical));
 }
-function tripBanner() { // v80: gym (and the day's goal) at the top of today's workout; editable before and during the workout
+function tripBanner() { // v80: gym at the top of today's workout; editable before and during the workout. v157 (Jack, Dec 1, 2026): the per-workout Goal box is removed.
   const gl = gymList(); if (!gl.length || !S) return '';
   const cur = gymById(gymPick()) || gl[0], today = viewId === todayWid() || testOn();
   const r0 = !today && viewRows(true, true).find(x => x.workout === viewId); // v108: any unstarted workout gets the dropdown; started past ones keep the label
   if (r0) return '<div class="gymb">Gym: ' + esc(r0.gym_name) + '</div>';
-  const goal = getSetting('profile', 'goal:' + viewId) || '';
-  return '<div class="gymrow"><label>Gym <select id="gymsel">' + gl.map(g => '<option value="' + esc(g.id) + '"' + (g.id === cur.id ? ' selected' : '') + '>' + esc((g.icon ? g.icon + ' ' : '') + g.name) + '</option>').join('') + '</select></label>' +
-    '<label>Goal <input id="goalin" maxlength="80" placeholder="e.g. 250 x 3 on bench" value="' + esc(goal) + '"></label></div>';
+  return '<div class="gymrow"><label>Gym <select id="gymsel">' + gl.map(g => '<option value="' + esc(g.id) + '"' + (g.id === cur.id ? ' selected' : '') + '>' + esc((g.icon ? g.icon + ' ' : '') + g.name) + '</option>').join('') + '</select></label></div>';
 }
 const fmtD = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 function bodyweight() { const v = parseFloat(getSetting('profile', 'bodyweight')); return v > 0 ? v : null; }
@@ -1753,7 +1756,6 @@ function everDone(ex) {
 }
 function gymBind(main) {
   const sel = main.querySelector('#gymsel'); if (sel) sel.onchange = () => pickGym(sel.value);
-  const gi = main.querySelector('#goalin'); if (gi) gi.onchange = () => { putSetting('profile', 'goal:' + viewId, gi.value.trim()); };
 }
 // Message-only pop-up (tap anywhere to close).
 function msgPop(m) { $('msgt').textContent = m; $('msgw').classList.add('open'); pushLayer('msg', () => $('msgw').classList.remove('open')); }
@@ -1877,7 +1879,9 @@ function render() {
   markTwo();
   main.querySelectorAll('details.cn').forEach(d => d.addEventListener('toggle', () => { const cb = d.querySelector('.cnbtn'); if (cb) cb.setAttribute('aria-label', d.open ? 'Collapse instructions' : 'Expand instructions'); const m = jget(cnKey(), {}); m[d.dataset.cn] = d.open; jset(cnKey(), m); }));
   gymBind(main);
+  lpBind(main);
   main.onclick = e => {
+    if (lpFired && Date.now() - lpFired < 900) { lpFired = 0; e.stopPropagation(); return; } // v157: the tap that ends a long-press does not also open the set
     const dxb = e.target.closest('[data-del]'); if (dxb) { e.stopPropagation(); askDelete(dxb.dataset.del); return; } // v148: X on a logged set
     const dpb = e.target.closest('[data-del-plan]'); if (dpb) { e.stopPropagation(); removePlanSlot(dpb.dataset.delPlan, dpb.dataset.delKind, +dpb.dataset.delI); return; } // v156: X on an unlogged planned set
     const plb = e.target.closest('[data-pl]'); if (plb) { const d = plb.parentElement.querySelector('.wup'); if (d) d.hidden = !d.hidden; return; }
@@ -2728,6 +2732,27 @@ if ($('tundo')) $('tundo').onclick = () => { // v131: the top-bar undo button is
   deleteSet(today[today.length - 1].set_id, true);
 };
 // v148 (Jack, Nov 16): the X on a logged row (warm-up or working) asks first; Yes removes the set from the log and the sheet (the same undo path as delete-last-set), No or a tap outside cancels.
+// v157 (Jack, Dec 1, 2026): tap-and-hold (about 500 ms, touch or mouse) on a logged set opens a small menu for that one set. Its only option is Delete set (plus Cancel),
+// which goes through the same Are you sure confirm and delete as the set's X. Moving more than 10 px (a scroll) or lifting early cancels it, so scrolling and the normal tap to edit still work.
+const LP_MS = 500;
+let lpFired = 0;
+function lpBind(main) {
+  let t = null, st = null;
+  const clear = () => { clearTimeout(t); t = null; st = null; };
+  main.onpointerdown = e => {
+    clear(); if (e.button > 0) return;
+    const li = e.target.closest('li[data-sid]'); if (!li || e.target.closest('button, a, input, select, textarea')) return;
+    st = { x: e.clientX, y: e.clientY, sid: li.dataset.sid };
+    t = setTimeout(() => { const s0 = st; clear(); if (!s0) return; lpFired = Date.now(); try { if (navigator.vibrate) navigator.vibrate(30); } catch (er) {} setMenu(s0.sid); }, LP_MS);
+  };
+  main.onpointermove = e => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) clear(); };
+  main.onpointerup = main.onpointercancel = clear;
+  main.oncontextmenu = e => { if (e.target.closest('li[data-sid]')) e.preventDefault(); };
+}
+async function setMenu(sid) {
+  const r = viewRows(true).find(x => x.set_id === sid); if (!r) return;
+  if (await askBox({ title: 'Set options', body: r.exercise + ': ' + setTxt(r), ok: 'Delete set', cancel: 'Cancel', danger: true, outside: true })) askDelete(sid);
+}
 async function askDelete(sid) {
   const r = viewRows(true).find(x => x.set_id === sid); if (!r) return;
   if (await askBox({ title: 'Are you sure you want to delete this set?', body: r.exercise + ': ' + setTxt(r), ok: 'Yes', cancel: 'No', danger: true, outside: true })) deleteSet(sid, false);
