@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 159; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 160; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -364,6 +364,13 @@ const primeKey = ex => 'coach_prime_' + P + '_' + ((S && S.today) || '') + '_' +
 const primeDone = ex => jget(primeKey(ex), []);
 // v137: a primer item named like a library exercise ('45-degree back extensions: 1-2 x 10-12') gets that exercise's demo video.
 function primerVideo(t) { const nm = String(t).split(':')[0].trim(); if (!nm || nm === t) return ''; try { const c = catFind(nm) || catFind(nm.replace(/s$/i, '')) || catFind(nm.replace(/es$/i, '')); return (c && c.video) || ''; } catch (e) { return ''; } }
+// v160: if a primer is already a row in this workout's warm-up block, do not also show it on the lift card.
+function primerName(t) { return String(t || '').split(':')[0].trim(); }
+function primerCanon(t) {
+  const nm = primerName(t); if (!nm) return '';
+  try { const c = catFind(nm) || catFind(nm.replace(/s$/i, '')) || catFind(nm.replace(/es$/i, '')); return P_.norm((c && c.name) || nm); } catch (e) { return P_.norm(nm); }
+}
+function primerInBlock(t) { if (!wblockOn()) return false; const k = primerCanon(t); return !!k && wblockRows().some(r => P_.norm(r.name) === k || primerCanon(r.name) === k); }
 // All warm-ups for the exercise sit in one gold 'Warm-up' group above the numbered working sets.
 // v148 (Jack, Nov 16): warm-up slots. A planned warm-up logged as a working set marks its slot as used ('Logged as working set N'),
 // and the rest of the ramp stays visible after a working set exists. Each slot keeps its own draft, so an edited weight survives Cancel.
@@ -384,7 +391,10 @@ function skipWarmSlot(ex, k) { const s = warmSkipped(ex); s.add(+k); setDayVal(e
 function warmRowsHTML(ex, worked) {
   const ws = warmSlots(ex), plan = ws.plan, name = esc(ex.canonical), prm = primerOf(ex), pd = primeDone(ex);
   const pl = w => plateLine(ex, w) ? '<div class="s2 plt">' + esc(plateLine(ex, w)) + '</div>' : '';
-  let h = worked ? '' : prm.map((t, k) => { const on = pd.includes(k); return '<li class="plan wrm prm' + (on ? ' logged' : '') + '"><div class="srow"><span class="sn">P</span><span class="ptx">' + esc(t) + (primerVideo(t) ? ' <a class="pvid" href="' + esc(primerVideo(t)) + '" target="_blank" rel="noopener noreferrer" aria-label="Demo video">' + ICO_V + '<span>Demo</span></a>' : '') + '</span><button class="lg' + (on ? ' on' : '') + '" data-prm="' + k + '" data-ex="' + name + '" aria-label="' + (on ? 'Primer done: ' : 'Mark primer done: ') + esc(t) + '">' + (on ? '&#10003;' : '') + '</button></div></li>'; }).join('');
+  let h = worked ? '' : prm.map((t, k) => {
+    if (primerInBlock(t)) return '';
+    const on = pd.includes(k); return '<li class="plan wrm prm' + (on ? ' logged' : '') + '"><div class="srow"><span class="sn">P</span><span class="ptx">' + esc(t) + (primerVideo(t) ? ' <a class="pvid" href="' + esc(primerVideo(t)) + '" target="_blank" rel="noopener noreferrer" aria-label="Demo video">' + ICO_V + '<span>Demo</span></a>' : '') + '</span><button class="lg' + (on ? ' on' : '') + '" data-prm="' + k + '" data-ex="' + name + '" aria-label="' + (on ? 'Primer done: ' : 'Mark primer done: ') + esc(t) + '">' + (on ? '&#10003;' : '') + '</button></div></li>';
+  }).join('');
   const logged = r => '<li data-sid="' + esc(r.set_id) + '" class="logged wrm' + (r.pending ? ' pend' : '') + '"><div class="srow"><span class="sn">W</span><span class="val">' + esc(r.load || '-') + '</span><span class="val">' + esc(r.reps) + '</span>' + delBtn(r) + '<span class="lg on">&#10003;</span></div>' + pl(r.load) +
     (r.pending || noteTxt(r) ? '<div class="s2">' + [r.pending ? 'pending sync' : '', esc(noteTxt(r))].filter(Boolean).join(' · ') + '</div>' : '') + '</li>';
   const d = jget('coach_draft', null);
@@ -1107,7 +1117,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, wbOf, isFirstEx };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, primerInBlock, primerOf, wbOf, isFirstEx };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }
