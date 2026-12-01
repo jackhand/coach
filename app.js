@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 164; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 165; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -904,16 +904,78 @@ const isBack = w => w > 1 && !isDeload(w) && isDeload(w - 1);
 const backNow = () => isBack(viewWeek());
 const isMainLift = ex => !!ex && !(ex.types || []).includes('isolation') && !ex.bodyweight && !isStretch(ex) && !!(stepFor(ex) || {}).step;
 const wShort = w => 'B' + blockOf(w) + ' ' + (isDeload(w) ? 'DL' : 'W' + wib(w));
-function workouts() {
+function workoutsRaw() {
   const td = trainDays(), st = wStatus(); let weeks = BL();
   const list = n => { const a = []; for (let w = 1; w <= n; w++) for (const d of td) a.push({ id: 'W' + w + '-' + d, w, day: d, st: st['W' + w + '-' + d] }); return a; };
   let L = list(weeks);
   while (L.length && L.every(x => x.st) && weeks < 104) { weeks += BL(); L = list(weeks); } // next block opens when this one is done
   return L;
 }
+function workouts() { return applyDoToday(workoutsRaw()); }
 function loggableId() { const x = workouts().find(w => !w.st); return x ? x.id : null; }
 const canLog = () => !!S && (testOn() || viewId === loggableId());
 const isToday = canLog;
+const naturalLoggableId = () => { const x = workoutsRaw().find(w => !w.st); return x ? x.id : null; };
+const hasNextWeek = w => !!w && wib(w) < BL() && !isDeload(w);
+function sessionTitle(id) {
+  const p = wParse(id), d = p && days[p.day];
+  if (!d || !d.title) return '';
+  const s = String(d.title).replace(/\s*\(about [^)]+\)\s*$/i, '').replace(/\s+/g, ' ').trim();
+  return s ? ' (' + s + ')' : '';
+}
+// v165: "Do this workout today" promotes an upcoming unlogged workout this week to the front of the queue
+// without skipping the one that was next. Settings scope 'wqueue', key 'do_today' -> { id, week, was, at }.
+// Ignored once that workout is finished or skipped. Sets still log with the workout's real id (viewId).
+function doToday() {
+  const v = sJSON('wqueue', 'do_today', null);
+  if (!v || !v.id || !wParse(v.id) || wStatus()[v.id]) return null;
+  return v;
+}
+function applyDoToday(list) {
+  const v = doToday(); if (!v) return list;
+  const L = list.slice();
+  const iFirst = L.findIndex(x => x.id === v.id);
+  if (iFirst < 0 || L[iFirst].st) return list;
+  const iNext = L.findIndex(x => !x.st);
+  if (iNext < 0 || iFirst === iNext) return L;
+  const [item] = L.splice(iFirst, 1);
+  L.splice(iFirst < iNext ? iNext - 1 : iNext, 0, item);
+  return L;
+}
+function nextAfterId() {
+  const v = doToday(); if (!v) return null;
+  const L = workouts(), i = L.findIndex(x => x.id === v.id);
+  const n = L.slice(i + 1).find(x => !x.st);
+  return n ? n.id : (v.was && !wStatus()[v.was] && v.was !== v.id ? v.was : null);
+}
+function doTodayLogs(id) {
+  const wid = id || (doToday() && doToday().id);
+  return !!(wid && viewRows(true, true).some(r => widOf(r) === wid));
+}
+function canDoToday() {
+  if (!S || !viewId || wStatus()[viewId] || !days[dayKey]) return false;
+  const nx = naturalLoggableId(); if (!nx || nx === viewId) return false;
+  const p = wParse(viewId), n = wParse(nx);
+  if (!p || !n || p.w !== n.w || wIndex(viewId) <= wIndex(nx)) return false;
+  return !doToday() || doToday().id !== viewId;
+}
+function canUndoDoToday() { const v = doToday(); return !!(v && v.id === viewId && !doTodayLogs(viewId)); }
+async function confirmDoToday() {
+  if (!canDoToday()) return;
+  const nx = naturalLoggableId(), week = wParse(viewId).w;
+  let body = 'This becomes today\'s workout so you can log it now. ' + wLabel(nx) + sessionTitle(nx) + ' stays next after it (it is not skipped). This swap is for this week only.';
+  if (hasNextWeek(week)) body += ' Next week goes back to the normal order.';
+  if (!(await askBox({ title: 'Do ' + wLabel(viewId) + ' today?', body, ok: 'Do it today' }))) return;
+  if (!putJSON('wqueue', 'do_today', { id: viewId, week, was: nx, at: new Date().toISOString() }, { what: 'workout order' })) return;
+  sig = ''; applyState(S, true);
+}
+function undoDoToday() {
+  if (!canUndoDoToday()) return doTodayLogs() ? toast('Undo is only available before anything is logged.') : null;
+  const was = (doToday() || {}).was;
+  putSetting('wqueue', 'do_today', '');
+  sig = ''; applyState(S, true);
+  toast(was ? 'Back to the normal order. ' + wLabel(was) + ' is next.' : 'Back to the normal order.');
+}
 function setView(id) { viewId = id; const p = wParse(id); dayKey = p ? p.day : dayKey; }
 // Full day name ('Week 2 Monday'); short=true gives 'Week 2 Mon' for tight spots (the Last time line on cards).
 const wLabel = (id, short) => { const p = wParse(id); return p ? (isDeload(p.w) ? 'Deload' : 'Week ' + wib(p.w)) + ' ' + p.day[0].toUpperCase() + (short ? p.day.slice(1, 3) : p.day.slice(1)) : id; };
@@ -1137,7 +1199,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, primerInBlock, primerOf, toggleWblock, duplicateWblockRow, removeWblockRow, wbOf, isFirstEx };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, primerInBlock, primerOf, toggleWblock, duplicateWblockRow, removeWblockRow, wbOf, isFirstEx, doToday, naturalLoggableId, loggableId, canDoToday, canUndoDoToday, confirmDoToday, undoDoToday, hasNextWeek, nextAfterId, sessionTitle };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }
@@ -1462,8 +1524,10 @@ function mesoHTML() {
   const tb = testOn() ? '<div class="testbar">TEST MODE · nothing is saved to your log</div>' : '';
   const ws = wStatus()[viewId], f = ws && ws.state === 'done' ? ws.at : null;
   const bar = ws && ws.state === 'skipped' ? '<div class="skipbar">Workout skipped</div>' : f ? '<div class="donebar">&#10003; Workout done' + (f === 'pending' ? ' (syncing)' : ' · ' + new Date(f).toLocaleTimeString('en-US', { timeZone: NY, hour: 'numeric', minute: '2-digit' })) + '<div class="donedt">' + esc(doneText()) + '</div><small>Sets stay editable: tap any set.</small></div>' : '';
-  const ro = !ws && !canLog() ? '<div class="robar">' + (isPreview(viewId) ? 'Preview only. To log this workout, finish or skip the earlier days first (next up: ' + esc(wLabel(loggableId())) + ').' : 'View only. Next up: ' + esc(wLabel(loggableId()))) + '</div>' : '';
-  return tb + bar + ro;
+  const dt = doToday(), after = nextAfterId();
+  const swap = !ws && dt && dt.id === viewId ? '<div class="swapbar">Doing this workout today.' + (after ? ' Next after this: ' + esc(wLabel(after)) + '.' : '') + (!doTodayLogs(viewId) ? '<div><button type="button" class="btn sec" data-undo-dotoday>Undo</button></div>' : '') + '</div>' : '';
+  const ro = !ws && !canLog() ? '<div class="robar">' + (dt && after === viewId ? esc(wLabel(dt.id)) + ' is being done today. This workout stays next after it.' : isPreview(viewId) ? 'Preview only. To log this workout, finish or skip the earlier days first (next up: ' + esc(wLabel(loggableId())) + ').' : 'View only. Next up: ' + esc(wLabel(loggableId()))) + '</div>' : '';
+  return tb + bar + swap + ro;
 }
 function mesoGrid() {
   const td = trainDays(); if (!td.length) return '';
@@ -2093,6 +2157,7 @@ function render() {
     const plb = e.target.closest('[data-pl]'); if (plb) { const d = plb.parentElement.querySelector('.wup'); if (d) d.hidden = !d.hidden; return; }
     if (e.target.closest('details.wu') || e.target.closest('details.cn > summary') || e.target.closest('.gymrow')) return;
     const tqb = e.target.closest('[data-tq]'); if (tqb) { openTech(tqb.dataset.tq); return; }
+    if (e.target.closest('[data-undo-dotoday]')) { e.stopPropagation(); undoDoToday(); return; }
     if (e.target.closest('#wstartb')) { askNotifyOnTap(); startWorkout(false); return; }
     if (e.target.closest('#wreset')) { openReset(); return; }
     const tf = e.target.closest('li.plan:not(.wrm) [data-f]');
@@ -2346,7 +2411,8 @@ function titleCase(t) { // 'legs and abs (about 60 min)' -> 'Legs and Abs (about
 const wShortId = id => { const p = wParse(id); return p ? wShort(p.w) + ' ' + p.day[0].toUpperCase() + p.day.slice(1, 3) : ''; };
 function openCal() { if (!S) return;
   const nx = loggableId(), ws = wStatus()[viewId];
-  $('calnow').innerHTML = 'Viewing ' + esc(wLabel(viewId)) + (ws ? ' (' + ws.state + ')' : '') + (nx && nx !== viewId ? '<small>Next up: ' + esc(wLabel(nx)) + '</small>' : '');
+  const after = nextAfterId();
+  $('calnow').innerHTML = 'Viewing ' + esc(wLabel(viewId)) + (ws ? ' (' + ws.state + ')' : '') + (doToday() && doToday().id === viewId && after ? '<small>Next after this: ' + esc(wLabel(after)) + '</small>' : nx && nx !== viewId ? '<small>Next up: ' + esc(wLabel(nx)) + '</small>' : '');
   $('calb').innerHTML = mesoGrid() + '<div class="s2" style="text-align:center;margin-top:8px">Tap a workout to open it. Future workouts open once every earlier day is finished or skipped.</div>'; $('calw').classList.add('open'); pushLayer('cal', () => $('calw').classList.remove('open')); }
 const closeCal = () => { $('calw').classList.remove('open'); popLayer('cal'); };
 $('cal').onclick = openCal;
@@ -2354,7 +2420,7 @@ $('cal').onclick = openCal;
 function wmItems() {
   const ws = wStatus()[viewId], next = viewId === loggableId() || (testOn() && !ws);
   const del = canDeleteDay();
-  return [
+  const items = [
     { id: 'skip', label: 'Skip workout', on: !!S && next && !ws, why: ws ? 'Already ' + ws.state : 'Only the next workout (' + wLabel(loggableId()) + ') can be skipped', run: skipWorkout },
     { id: 'delday', label: 'Delete this workout', on: !!S && del.on, why: del.why, run: deleteWorkout },
     { id: 'gym', label: 'Modify gym (current: ' + (S ? viewGymName() : '') + ')', on: !!S, why: '', run: openGymPick },
@@ -2362,6 +2428,9 @@ function wmItems() {
     { id: 'wblock', label: wblockOn() ? 'Delete warm-up block' : 'Add warm-up block', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: wblockOn() ? deleteWblock : addWblock },
     { id: 'add', label: 'Add exercise', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: openAdd }
   ];
+  if (canUndoDoToday()) items.unshift({ id: 'undotoday', label: 'Undo: do this workout today', on: true, why: '', run: undoDoToday });
+  else if (canDoToday()) items.unshift({ id: 'dotoday', label: 'Do this workout today', on: true, why: '', run: confirmDoToday });
+  return items;
 }
 function openWm() {
   if (!S) return;

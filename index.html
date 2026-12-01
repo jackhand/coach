@@ -82,6 +82,7 @@ body.dragmode{overscroll-behavior:none;user-select:none;-webkit-user-select:none
 header h1{min-width:0;overflow:hidden;white-space:nowrap}header select{min-width:0;flex:none;max-width:34%}#gear{flex:none}
 .skipbar{background:#3a3f4a;color:#cfd6df;font-weight:800;border-radius:12px;padding:10px 12px;margin:4px 0 8px;text-align:center}
 .robar{background:#20324a;color:#cfe3ff;font-weight:700;border-radius:12px;padding:10px 12px;margin:4px 0 8px;text-align:center}
+.swapbar{background:#1e3d32;color:#d4f5e6;font-weight:700;border-radius:12px;padding:10px 12px;margin:4px 0 8px;text-align:center}.swapbar button{margin-top:8px;width:auto;min-width:140px;min-height:40px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center}
 .meso td{cursor:pointer}.meso td.skip{background:#4a4f5a;color:#cfd6df}.meso td.view{box-shadow:inset 0 0 0 2px #fff}
 .wdur{text-align:center;color:var(--mut);font-weight:700;font-size:16px;margin-top:18px;font-variant-numeric:tabular-nums}
 .donebar{background:var(--acc);color:#06210f;font-weight:800;border-radius:12px;padding:10px 12px;margin:4px 0 8px;text-align:center}.donebar small{display:block;font-weight:600;font-size:13px}
@@ -584,8 +585,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=164"></script>
-<script src="exlist.js?v=164"></script>
-<script src="app.js?v=164"></script>
+<script src="parse.js?v=165"></script>
+<script src="exlist.js?v=165"></script>
+<script src="app.js?v=165"></script>
 </body>
 </html>
