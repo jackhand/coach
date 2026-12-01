@@ -17,7 +17,7 @@ const L = [
 ['Low to high cable fly','Upper chest','chest','cable','isolation','low cable fly'],
 ['Dumbbell fly','Chest','chest','dumbbell','isolation','db fly'],
 ['Chest dips','Lower chest, triceps, front delts','chest','bodyweight_loadable','compound','dips'],
-['Push-up','Chest, front delts, triceps','chest','bodyweight_loadable','compound','pushups'],
+['Push-up','Chest, front delts, triceps','chest','bodyweight_loadable','compound,warm-up','pushups'],
 ['Seated dumbbell overhead press','Front and side delts, triceps','shoulders','dumbbell','compound','db shoulder press'],
 ['Standing barbell overhead press','Front and side delts, triceps','shoulders','barbell','compound','ohp, military press'],
 ['Machine shoulder press','Front and side delts, triceps','shoulders','machine','compound','shoulder press machine'],
@@ -68,7 +68,7 @@ const L = [
 ['Barbell row','Mid back, lats, lower back','back','barbell','compound','bent over row'],
 ['T-bar row','Mid back, lats','back','machine_plate','compound','landmine row'],
 ['Rope straight-arm pulldown','Lats','back','cable','isolation','straight-arm cable pulldown, rope straight pulldowns, rope straight pulldown, lat prayer, straight arm pulldown, straight arm rope pulldown, straight-arm rope pulldown, rope pulldown, straight arm rope pulldowns'],
-['Back extension','Lower back, glutes, hamstrings','lower back','bodyweight_loadable','compound','hyperextension, 45 degree back extension'],
+['Back extension','Lower back, glutes, hamstrings','lower back','bodyweight_loadable','compound,warm-up','hyperextension, 45 degree back extension'],
 ['Back squat','Quads, glutes, adductors','quads','barbell','compound','squat, barbell back squat, barbell squat, high bar squat, low bar squat'],
 ['Hack squat','Quads, glutes','quads','machine_plate','compound','hack squat machine'],
 ['Pendulum squat','Quads, glutes','quads','machine_plate','compound',''],
@@ -165,7 +165,7 @@ const V = {
 "Reverse barbell curl": "https://www.youtube.com/watch?v=_kirZbMUjBA",
 "Assisted dip machine": "https://www.youtube.com/watch?v=yZ83t4mrPrI"
 };
-root.CoachExList = L.map(a => ({ video: V[a[0]] || '', name: a[0], muscles: a[1], rest_muscle: a[2], equip: a[3], types: a[4].split(','), aliases: a[5] ? a[5].split(',').map(s => s.trim()) : [] }));
+root.CoachExList = L.map(a => ({ video: V[a[0]] || '', name: a[0], muscles: a[1], rest_muscle: a[2], equip: a[3], types: a[4].split(',').map(s => s.trim()), aliases: a[5] ? a[5].split(',').map(s => s.trim()) : [] }));
 // Filter metadata (RP style): one muscle group and one equipment label per exercise.
 const MG = { chest: 'Chest', 'upper chest': 'Chest', back: 'Back', lats: 'Back', 'lower back': 'Back', 'upper back': 'Back', triceps: 'Triceps', biceps: 'Biceps', shoulders: 'Shoulders', delts: 'Shoulders', 'rear delts': 'Shoulders', 'side delts': 'Shoulders', 'front delts': 'Shoulders', quads: 'Quads', glutes: 'Glutes', adductors: 'Glutes', hamstrings: 'Hamstrings', calves: 'Calves', traps: 'Traps', forearms: 'Forearms', abs: 'Abs', core: 'Abs', neck: 'Traps', serratus: 'Back', tibialis: 'Calves', shins: 'Calves' };
 root.CoachMG = ['Chest', 'Back', 'Triceps', 'Biceps', 'Shoulders', 'Quads', 'Glutes', 'Hamstrings', 'Calves', 'Traps', 'Forearms', 'Abs'];

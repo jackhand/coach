@@ -529,6 +529,7 @@ details.cn:not([open])>summary{margin-bottom:-2px}
   <div class="rfb2"><button type="button" class="btn sec" id="cexc">Cancel</button><button type="button" class="btn" id="cexs">Save</button></div>
 </div></div>
 <div id="rfil" role="dialog" aria-modal="true"><div class="in"><button type="button" class="xc" id="rfx" aria-label="Close">&times;</button><h3>Filter</h3>
+  <label>Type</label><div class="chips2" id="rfty"></div>
   <label>Muscle groups</label><div class="chips2" id="rfmg"></div>
   <label>Equipment</label><div class="chips2" id="rfeq"></div>
   <label class="tgl"><input type="checkbox" id="rfdone"> Only exercises I've done</label>
@@ -575,8 +576,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=161"></script>
-<script src="exlist.js?v=161"></script>
-<script src="app.js?v=161"></script>
+<script src="parse.js?v=162"></script>
+<script src="exlist.js?v=162"></script>
+<script src="app.js?v=162"></script>
 </body>
 </html>

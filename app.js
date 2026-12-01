@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 161; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 162; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -556,6 +556,7 @@ function putSetting(scope, key, value) {
 // Settings scope 'wblock', key = workout id, value { rows: [{ id, name, details? }] }. Presence means the block is on (even with no rows).
 // v159: program.md 'Warm-up block:' list seeds the block when there is no saved setting. { off: true } means the user deleted it, so the program list does not come back. Going forward only: past workouts are not migrated. Related warm-ups (lighter sets of the same lift) stay in that exercise's card.
 // v161: each block row is one set. The only log control is a check mark (done/not done); no weight, reps, or log window. A check is stored as a warm-up log ([wb:id], reps '\u2713') so it syncs like other logs and still does not count toward suggestions or weekly sets. Row text is a short cue, not a set/rep count. Duplicate rows are extra sets.
+// v162: Add exercise in the block opens the library with the Warm-up type filter on. That filter can be cleared or combined with others; any library exercise can still be added.
 function wblockOf() { return sJSON('wblock', viewId, null); }
 function programWblock() {
   const plan = ((days[dayKey] || {}).wblock) || [];
@@ -606,7 +607,7 @@ function openAddWblock() {
   $('rh').textContent = 'Add exercise to the warm-up block';
   $('rscope').style.display = $('rscope').previousElementSibling.style.display = 'none';
   $('rreason').style.display = $('rreason').previousElementSibling.style.display = 'none';
-  $('rq').value = ''; $('rlist').innerHTML = ''; $('rundo').style.display = 'none'; rSel = []; rF = { mg: [], eq: [], done: false }; rRender();
+  $('rq').value = ''; $('rlist').innerHTML = ''; $('rundo').style.display = 'none'; rSel = []; rF = { mg: [], eq: [], ty: ['warm-up'], done: false }; rRender();
   $('repl').classList.add('open'); pushLayer('repl', () => $('repl').classList.remove('open'));
   requestAnimationFrame(() => { $('repl').querySelector('.in').scrollTop = 0; });
 }
@@ -1667,7 +1668,7 @@ const ICO_V = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" strok
 const ICO_H = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 function demoLink(c) { const u = c.video || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(c.name + ' exercise demo'); return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + (c.video ? 'Demo' : 'Find a demo') + '</a>'; }
 // RP style picker: rows with muscle tag + equipment + last done, filter sheet, multi-select then Add.
-let rSel = [], rF = { mg: [], eq: [], done: false }, rDraft = null;
+let rSel = [], rF = { mg: [], eq: [], ty: [], done: false }, rDraft = null;
 const grpOf = c => (window.CoachGroupOf ? window.CoachGroupOf(c) : '');
 const eqOf = c => (window.CoachEquipOf ? window.CoachEquipOf(c) : '');
 function lastDone(c) {
@@ -1685,9 +1686,12 @@ function resItem(c, cur, custom) {
       (g ? '<span class="mg" style="background:' + col + '">' + esc(g) + '</span>' : '<span class="s2">muscles unknown</span>') + (e ? ' <span class="s2">&bull; ' + esc(e) + '</span>' : '') + (ldTxt ? '<br><span class="rlast">Last done ' + esc(ldTxt) + '</span>' : '') + ' <span class="s2">&middot;</span> ' + demoLink(c)) +
     (ok ? '' : '<div class="warn">&#9888; Does not work the same muscles as ' + esc(cur.canonical) + '</div>') + '</div></div>';
 }
+function typOf(c) { return ((c && c.types) || []).map(s => String(s).toLowerCase().trim()).filter(Boolean); }
+const RF_TYPES = [['warm-up', 'Warm-up'], ['compound', 'Compound'], ['isolation', 'Isolation'], ['stretch', 'Stretch']];
 function rFilt(c) {
   if (rF.mg.length && !rF.mg.includes(grpOf(c))) return false;
   if (rF.eq.length && !rF.eq.includes(eqOf(c))) return false;
+  if ((rF.ty || []).length && !rF.ty.some(x => typOf(c).includes(x))) return false;
   if (rF.done && !lastDone(c)) return false;
   return true;
 }
@@ -1695,6 +1699,7 @@ function rPills() {
   const p = [];
   if (rF.mg.length) p.push(['mg', rF.mg.length === 1 ? rF.mg[0] : '+' + rF.mg.length + ' Muscle groups']);
   if (rF.eq.length) p.push(['eq', rF.eq.length === 1 ? rF.eq[0] : '+' + rF.eq.length + ' Equipment']);
+  if ((rF.ty || []).length) p.push(['ty', rF.ty.length === 1 ? ((RF_TYPES.find(x => x[0] === rF.ty[0]) || [])[1] || rF.ty[0]) : '+' + rF.ty.length + ' Types']);
   if (rF.done) p.push(['done', 'Only done']);
   $('rpills').innerHTML = p.map(x => '<button type="button" class="pill" data-clr="' + x[0] + '">' + esc(x[1]) + '<b aria-label="Clear">&times;</b></button>').join('');
   $('rfb').textContent = p.length ? 'Filter (' + p.length + ')' : 'Filter';
@@ -1705,7 +1710,7 @@ function rRender() {
   const excl = rMode === 'replace' ? new Set([P_.norm(rEx.canonical)]) : rMode === 'wblock' ? new Set() : new Set(cardsFor().map(c => P_.norm(c.canonical)));
   let list = (q ? searchCat(q, true) : catalog().slice().sort((a, b) => a.name.localeCompare(b.name))).filter(c => !excl.has(P_.norm(c.name)) && rFilt(c));
   const n = list.length; list = list.slice(0, 100);
-  $('rres').innerHTML = (list.length ? list.map(c => resItem(c, cur)).join('') + (n > 100 ? '<div class="s2">Showing 100 of ' + n + '. Search or filter to narrow it.</div>' : '') : '<div class="s2">No match' + (rF.mg.length || rF.eq.length || rF.done ? ' with these filters' : '') + '.</div>') +
+  $('rres').innerHTML = (list.length ? list.map(c => resItem(c, cur)).join('') + (n > 100 ? '<div class="s2">Showing 100 of ' + n + '. Search or filter to narrow it.</div>' : '') : '<div class="s2">No match' + (rF.mg.length || rF.eq.length || (rF.ty || []).length || rF.done ? ' with these filters' : '') + '.</div>') +
     (q ? resItem({ name: q }, cur, true) : '');
   rGo();
 }
@@ -1718,8 +1723,10 @@ function rToggle(name, custom) {
 }
 function chipRow(id, all, on) { $(id).innerHTML = all.map(v => '<button type="button" data-v="' + esc(v) + '" class="' + (on.includes(v) ? 'on' : '') + '">' + esc(v) + '</button>').join(''); }
 function openFilter() {
-  rDraft = { mg: rF.mg.slice(), eq: rF.eq.slice(), done: rF.done };
-  chipRow('rfmg', window.CoachMG || [], rDraft.mg); chipRow('rfeq', window.CoachEQ || [], rDraft.eq); $('rfdone').checked = rDraft.done;
+  rDraft = { mg: rF.mg.slice(), eq: rF.eq.slice(), ty: (rF.ty || []).slice(), done: rF.done };
+  chipRow('rfmg', window.CoachMG || [], rDraft.mg); chipRow('rfeq', window.CoachEQ || [], rDraft.eq);
+  $('rfty').innerHTML = RF_TYPES.map(x => '<button type="button" data-v="' + esc(x[0]) + '" class="' + (rDraft.ty.includes(x[0]) ? 'on' : '') + '">' + esc(x[1]) + '</button>').join('');
+  $('rfdone').checked = rDraft.done;
   $('rfil').classList.add('open'); pushLayer('rfil', () => $('rfil').classList.remove('open'));
 }
 const closeFilter = () => { if (!$('rfil').classList.contains('open')) return; $('rfil').classList.remove('open'); popLayer('rfil'); };
@@ -1727,7 +1734,9 @@ $('rfb').onclick = openFilter; $('rfc').onclick = closeFilter; $('rfx').onclick 
 $('rfil').addEventListener('click', e => {
   if (e.target.id === 'rfil') return closeFilter();
   const b = e.target.closest('.chips2 button'); if (!b) return;
-  const arr = b.parentElement.id === 'rfmg' ? rDraft.mg : rDraft.eq, v = b.dataset.v, i = arr.indexOf(v);
+  const arr = b.parentElement.id === 'rfmg' ? rDraft.mg : b.parentElement.id === 'rfeq' ? rDraft.eq : b.parentElement.id === 'rfty' ? rDraft.ty : null;
+  if (!arr) return;
+  const v = b.dataset.v, i = arr.indexOf(v);
   if (i >= 0) arr.splice(i, 1); else arr.push(v); b.classList.toggle('on', i < 0);
 });
 $('rfa').onclick = () => { rDraft.done = $('rfdone').checked; rF = rDraft; closeFilter(); rRender(); };
@@ -1771,7 +1780,7 @@ function replMode(add) {
 function openAdd() {
   replMode(true); rEx = { canonical: 'this workout', note: {}, muscles: '', types: [] }; rScope = 'workout'; rReason = 'added';
   $('rh').textContent = 'Add exercise to ' + wLabel(viewId); setSeg('rscope', 's', rScope);
-  $('rq').value = ''; $('rlist').innerHTML = ''; $('rundo').style.display = 'none'; rSel = []; rF = { mg: [], eq: [], done: false }; rRender();
+  $('rq').value = ''; $('rlist').innerHTML = ''; $('rundo').style.display = 'none'; rSel = []; rF = { mg: [], eq: [], ty: [], done: false }; rRender();
   $('repl').classList.add('open'); pushLayer('repl', () => $('repl').classList.remove('open'));
   requestAnimationFrame(() => { $('repl').querySelector('.in').scrollTop = 0; });
 }
@@ -1806,7 +1815,7 @@ function openReplace(ex) {
   $('rh').textContent = 'Replace ' + ex.canonical;
   setSeg('rscope', 's', rScope); setSeg('rreason', 'r', '');
   $('rq').value = ''; rSel = [];
-  { const g = grpOf(catFind(ex.canonical) || { name: ex.canonical, muscles: ex.muscles, rest_muscle: ex.rest_muscle, equip: ex.equip }); rF = { mg: g ? [g] : [], eq: [], done: false }; }
+  { const g = grpOf(catFind(ex.canonical) || { name: ex.canonical, muscles: ex.muscles, rest_muscle: ex.rest_muscle, equip: ex.equip }); rF = { mg: g ? [g] : [], eq: [], ty: [], done: false }; }
   $('rundo').style.display = ex.swappedFrom ? 'block' : 'none';
   if (ex.swappedFrom) $('rundo').textContent = 'Go back to ' + ex.swappedFrom;
   const b = baseOf(ex), cur = curInfo(ex), cat = catalog(), excl = new Set([P_.norm(ex.canonical)].concat(cardsFor().map(c => P_.norm(c.canonical))));
