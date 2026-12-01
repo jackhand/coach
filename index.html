@@ -359,6 +359,25 @@ details.cn:not([open])>summary{margin-bottom:-2px}
 #tipw .tipc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}#tipw .in{z-index:1}
 .sets li .srow>.sdel{justify-self:center;align-self:center;width:30px;height:30px;min-height:0;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card2);color:var(--mut);font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center}.sets li .srow>.sdel:active{background:#c62828;color:#fff}
 .sets li.wgrp li.wrm.used .val{color:var(--mut);text-decoration:line-through}.sets li.wgrp li.wrm.used .wuse{color:#f2c14e}
+
+/* v158 (Jack, Dec 1, 2026): warm-up block, always first, before the first exercise */
+.wblock{background:var(--card);border:2px solid #a67c1a;border-radius:14px;padding:7px;margin:20px 0}
+.wblock h2{background:#5a4714;color:#fff4d6;border-radius:10px;padding:8px 4px 8px 10px;margin:0 0 6px;display:flex;align-items:center;gap:4px;min-height:64px;box-sizing:border-box}
+.wblock h2 .ttl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;padding-left:6px}
+.wblock h2 .ttl .tn{font-size:16.7px;line-height:1.2}
+.wblock h2 .ttl .tm{font-size:13px;font-weight:500;line-height:1.25;color:rgba(255,244,214,.78)}
+.wblock h2 .menu-btn{align-self:center;min-width:32px;min-height:32px;width:32px;height:32px;margin:0;padding:0;flex:0 0 32px;font-size:20px;background:none;border:0;color:inherit}
+.wblock .wblist{list-style:none;margin:0;padding:0}
+.wblock .wbrow{display:grid;grid-template-columns:34px 1fr auto auto 30px 36px 32px;gap:6px;align-items:center;background:#3a2e10;border-radius:10px;padding:9px 8px;margin:0 0 6px;border-left:3px solid #e0a030}
+.wblock .wbrow .grip{width:34px;min-width:34px;min-height:32px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#f2c14e;touch-action:none;user-select:none;cursor:grab}
+.wblock .wbrow .wbname{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff4d6}
+.wblock .wbrow .sn{color:#f2c14e;font-weight:700}
+.wblock .wbrow .val{font-weight:700}
+.wblock .wbrow.dragging{opacity:.96;box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 2px #e0a030;transform:scale(1.02);z-index:15;position:relative}
+.wblock .wbadd{width:100%;margin:4px 0 2px}
+.wblock .wbempty{color:var(--mut);font-size:14px;padding:8px 4px}
+.wblock .wbrow .menu-btn{background:none;border:0;color:#fff4d6;min-width:32px;min-height:32px;font-size:20px;padding:0}
+.wblock .wbrow .lg{width:36px;height:36px}
 </style>
 </head>
 <body>
@@ -554,8 +573,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=157"></script>
-<script src="exlist.js?v=157"></script>
-<script src="app.js?v=157"></script>
+<script src="parse.js?v=158"></script>
+<script src="exlist.js?v=158"></script>
+<script src="app.js?v=158"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 157; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 158; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -196,6 +196,10 @@ window.addEventListener('online', flush);
 const tsOf = r => Date.parse(r.logged_at) || 0;
 // Warm-up sets (failure type 'warm-up') are logged but left out of suggestions, settled weight, e1RM, trends and weekly sets. viewRows(true) includes them.
 const isWarm = r => !!r && r.failure_type === 'warm-up';
+// v158: a set logged from the warm-up block is tagged [wb:<row id>] in notes so two rows of the same exercise stay distinct, and so a block set cannot feed suggestions even if its failure type is changed.
+const WB_RE = /\s*\[wb:([^\]]+)\]/g;
+const wbOf = r => { const m = String((r && r.notes) || '').match(/\[wb:([^\]]+)\]/); return m ? m[1] : ''; };
+const wbStrip = s => String(s || '').replace(/\s*\[wb:[^\]]+\]/g, '').trim();
 // v106: a synced item stays in coach_recent for 3 min, so an older server read that lands after the sync cannot hide a just-saved set
 // (the check mark and reps used to vanish until the next refresh). Server rows win once they include the change.
 const RECENT_MS = 180000;
@@ -216,7 +220,7 @@ function viewRows(all, incTrip) {
   q.filter(x => x.action === 'edit').forEach(x => { edits[x.set_id] = Object.assign(edits[x.set_id] || {}, x.fields); if (!x.t) synced[x.set_id] = false; else if (synced[x.set_id] == null) synced[x.set_id] = true; });
   return S.rows.concat(pend).filter(r => !undone.has(r.set_id))
     .map(r => edits[r.set_id] ? Object.assign({}, r, edits[r.set_id], { pending: r.pending || !synced[r.set_id] }) : r).map(gymParse)
-    .sort((a, b) => tsOf(a) - tsOf(b)).filter(r => (all || !isWarm(r)) && (!isTrip(r) || incTrip || r.workout === viewId));
+    .sort((a, b) => tsOf(a) - tsOf(b)).filter(r => (all || (!isWarm(r) && !wbOf(r))) && (!isTrip(r) || incTrip || r.workout === viewId));
 }
 function keysOf(ex) { return new Set(ex.match_keys.concat([P_.norm(ex.canonical), P_.norm(ex.name)])); }
 function exFor(name) { const n = P_.norm(name); for (const ex of cardsFor()) if (keysOf(ex).has(n)) return ex; for (const ex of (days[dayKey] ? days[dayKey].exercises : [])) if (keysOf(ex).has(n)) return ex; for (const d of Object.values(days)) for (const ex of d.exercises) if (keysOf(ex).has(n)) return ex; return null; }
@@ -538,6 +542,159 @@ function putSetting(scope, key, value) {
   if (testOn()) { const l = localSet(); (l[scope] = l[scope] || {})[key] = value; jset(SK(), l); return; }
   enqueue({ action: 'setting', scope, key, value });
 }
+// v158 (Jack, Dec 1, 2026): at most one warm-up block per workout, always first, before the first exercise.
+// Settings scope 'wblock', key = workout id, value { rows: [{ id, name }] }. Presence means the block is on (even with no rows).
+// Going forward only: past workouts are not migrated. Related warm-ups (lighter sets of the same lift) stay in that exercise's card.
+function wblockOf() { return sJSON('wblock', viewId, null); }
+function wblockOn() { const b = wblockOf(); return !!(b && typeof b === 'object'); }
+function wblockRows() { const b = wblockOf(); return (b && Array.isArray(b.rows)) ? b.rows.filter(r => r && r.id && r.name) : []; }
+function saveWblock(rows) { return putJSON('wblock', viewId, { rows: rows }, { what: 'warm-up block' }); }
+function addWblock() {
+  if (wblockOn()) return;
+  if (!days[dayKey] || wStatus()[viewId]) return toast(wStatus()[viewId] ? 'Already ' + wStatus()[viewId].state : 'No session planned');
+  if (!putJSON('wblock', viewId, { rows: [] }, { what: 'warm-up block' })) return;
+  sig = ''; applyState(S, true);
+}
+async function deleteWblock() {
+  if (!wblockOn()) return;
+  const n = wblockRows().length;
+  if (!(await askBox({ title: 'Delete warm-up block?', body: n ? 'The block and its ' + n + (n === 1 ? ' row' : ' rows') + ' will be removed from this workout. Sets you already logged stay in your log.' : 'The warm-up block will be removed from this workout.', ok: 'Delete warm-up block', danger: true }))) return;
+  putSetting('wblock', viewId, '');
+  sig = ''; applyState(S, true);
+}
+function wblockEx(row) { return addedEx(row.name, 0, '1 x 8-12. Rest 1 min.'); }
+function wblockSet(row) { return viewRows(true).find(r => widOf(r) === viewId && wbOf(r) === row.id) || null; }
+function addWblockMany(items) {
+  try {
+    if (!wblockOn()) return toast('Add a warm-up block first.');
+    const rows = wblockRows().slice(), added = [], unknown = [];
+    (items || []).forEach(it => {
+      const c = catFind(it.name), to = c ? c.name : String(it.name || '').replace(/^./, x => x.toUpperCase());
+      if (!to) return;
+      rows.push({ id: 'wb_' + uid().replace(/-/g, '').slice(0, 12), name: to });
+      added.push(to);
+      if (!c) { unknown.push(to); putSetting('pending_exercises', P_.norm(to), JSON.stringify({ name: to, at: new Date().toISOString(), wid: viewId, added: true, scope: 'wblock' })); }
+    });
+    if (!added.length) return toast('Pick an exercise first. Tap one in the list, then tap Add.');
+    if (!saveWblock(rows)) return;
+    closeRepl(); swapMemo = {}; sig = ''; applyState(S, true);
+    if (unknown.length) toast("Added it for now. I'll look it up and add the info, like a demo, later.", 7000);
+  } catch (e) { closeRepl(); toast('Could not add: ' + (e && e.message || e), 6000); }
+}
+function removeWblockRow(id) {
+  if (!saveWblock(wblockRows().filter(r => r.id !== id))) return;
+  sig = ''; applyState(S, true);
+}
+function openAddWblock() {
+  if (!wblockOn()) return;
+  rMode = 'wblock'; rEx = { canonical: 'warm-up block', note: {}, muscles: '', types: [] }; rScope = 'workout'; rReason = 'wblock';
+  $('rh').textContent = 'Add exercise to the warm-up block';
+  $('rscope').style.display = $('rscope').previousElementSibling.style.display = 'none';
+  $('rreason').style.display = $('rreason').previousElementSibling.style.display = 'none';
+  $('rq').value = ''; $('rlist').innerHTML = ''; $('rundo').style.display = 'none'; rSel = []; rF = { mg: [], eq: [], done: false }; rRender();
+  $('repl').classList.add('open'); pushLayer('repl', () => $('repl').classList.remove('open'));
+  requestAnimationFrame(() => { $('repl').querySelector('.in').scrollTop = 0; });
+}
+async function wblockMenu(rowId) {
+  if (rowId) {
+    const row = wblockRows().find(r => r.id === rowId); if (!row) return;
+    const v = await choose({ title: row.name, options: [{ v: 'add', label: 'Add exercise' }, { v: 'remove', label: 'Remove', cls: 'sec' }] });
+    if (v === 'add') openAddWblock();
+    else if (v === 'remove') removeWblockRow(rowId);
+    return;
+  }
+  const v = await choose({ title: 'Warm-up block', options: [{ v: 'add', label: 'Add exercise' }] });
+  if (v === 'add') openAddWblock();
+}
+function logWblock(rowId) {
+  if (!canLog()) return msgPop('Skip the previous workout first.');
+  const row = wblockRows().find(r => r.id === rowId); if (!row) return;
+  audio();
+  const now = Date.now(), t = getT();
+  restSnap = t && !t.hidden && !t.firstSide ? Object.assign({}, t) : null;
+  prevRest = t && !t.hidden ? (now - t.start) / 1000 : null;
+  if (t && !t.hidden) { t.hidden = true; t.firstSide = false; setT(t); }
+  formWb = rowId;
+  openForm(-1, now, null, wblockEx(row));
+}
+function wblockHTML() {
+  if (!wblockOn()) return '';
+  const rows = wblockRows();
+  const rowH = row => {
+    const ex = wblockEx(row), r = wblockSet(row), name = esc(row.name);
+    const menu = '<button type="button" class="menu-btn" data-wb-row="' + esc(row.id) + '" aria-label="Row menu">&#8943;</button>';
+    const grip = '<span class="grip" aria-label="Drag to reorder">&#8801;</span><span class="wbname">' + name + '</span>';
+    if (r) return '<li class="wbrow logged" data-wbid="' + esc(row.id) + '" data-sid="' + esc(r.set_id) + '">' + grip + '<span class="val">' + esc(r.load || '-') + '</span><span class="val">' + esc(r.reps) + '</span>' + delBtn(r) + '<span class="lg on">&#10003;</span>' + menu + (r.pending || noteTxt(r) ? '<div class="s2" style="grid-column:2/-1">' + [r.pending ? 'pending sync' : '', esc(noteTxt(r))].filter(Boolean).join(' · ') + '</div>' : '') + '</li>';
+    const on = canLog();
+    return '<li class="wbrow plan" data-wbid="' + esc(row.id) + '">' + grip + '<span class="sn">W</span><span></span>' +
+      '<button type="button" class="sdel" data-wb-rm="' + esc(row.id) + '" aria-label="Remove this row">&times;</button>' +
+      '<button type="button" class="lg" data-wb-log="' + esc(row.id) + '" aria-label="Log warm-up: ' + name + '"' + (on ? '' : ' disabled') + '></button>' + menu + '</li>';
+  };
+  return '<div id="wblock" class="wblock"><h2><span class="ttl"><span class="tn">Warm-up</span><span class="tm">Before the first exercise. Logged as warm-ups, not counted in suggestions or weekly sets.</span></span><button type="button" class="menu-btn" data-wb-menu aria-label="Warm-up block menu">&#8943;</button></h2><div class="cbody">' +
+    (rows.length ? '<ul class="wblist">' + rows.map(rowH).join('') + '</ul>' : '<div class="wbempty">No exercises yet. Add any exercise from the library. Adding the same one again creates another row.</div>') +
+    '<button type="button" class="btn sec wbadd" data-wb-add>Add exercise</button></div></div>';
+}
+let wbDrag = null;
+function saveWblockOrder(list) {
+  const ids = [...list.querySelectorAll('.wbrow')].map(r => r.dataset.wbid);
+  const cur = wblockRows(), by = {}; cur.forEach(r => by[r.id] = r);
+  const rows = ids.map(id => by[id]).filter(Boolean);
+  cur.forEach(r => { if (!ids.includes(r.id)) rows.push(r); });
+  if (!saveWblock(rows)) return;
+  sig = ''; applyState(S, false);
+}
+function enableWbDrag(box) {
+  if (!box) return;
+  const list = box.querySelector('.wblist'); if (!list) return;
+  let timer = null, pend = null;
+  const cancel = () => { clearTimeout(timer); timer = null; pend = null; };
+  const start = (row, y) => {
+    if (drag || wbDrag) return;
+    wbDrag = { row, list, lastY: y, y0: y, moved: false, order0: [...list.querySelectorAll('.wbrow')].map(r => r.dataset.wbid).join('|') };
+    row.classList.add('dragging');
+    if (navigator.vibrate) { try { navigator.vibrate(30); } catch (x) {} }
+  };
+  const swap = () => {
+    const { row, list, lastY } = wbDrag, rows = [...list.querySelectorAll('.wbrow')];
+    for (const c of rows) {
+      if (c === row) continue; const r = c.getBoundingClientRect(), mid = r.top + r.height / 2;
+      if (lastY < mid && rows.indexOf(c) < rows.indexOf(row)) { c.before(row); return; }
+      if (lastY > mid && rows.indexOf(c) > rows.indexOf(row)) { c.after(row); return; }
+    }
+  };
+  const move = (y, e) => {
+    if (!wbDrag) return; if (e && e.cancelable) e.preventDefault();
+    if (!wbDrag.moved && Math.abs(y - wbDrag.y0) < 12) return;
+    wbDrag.moved = true; wbDrag.lastY = y; swap();
+  };
+  const end = () => {
+    if (!wbDrag) return;
+    const { row, list, order0 } = wbDrag;
+    const changed = [...list.querySelectorAll('.wbrow')].map(r => r.dataset.wbid).join('|') !== order0;
+    row.classList.remove('dragging'); row.style.transform = '';
+    wbDrag = null;
+    if (changed) saveWblockOrder(list);
+  };
+  list.querySelectorAll('.wbrow .grip').forEach(h => {
+    const row = h.closest('.wbrow');
+    h.addEventListener('pointerdown', e => { if (drag || wbDrag) return; e.preventDefault(); e.stopPropagation(); start(row, e.clientY); });
+    row.addEventListener('pointerdown', e => {
+      if (e.target.closest('.menu-btn, button, a, .sdel, .lg') || drag || wbDrag) return;
+      if (row.dataset.sid && !e.target.closest('.grip')) return; // a hold on a logged set opens Delete set, same as other logged rows
+      cancel(); pend = { x: e.clientX, y: e.clientY, row };
+      timer = setTimeout(() => { timer = null; if (pend) start(pend.row, pend.y); }, 450);
+    });
+  });
+  const onMove = e => {
+    if (wbDrag) { move(e.clientY, e); return; }
+    if (pend && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 40) cancel();
+  };
+  const onUp = () => { cancel(); end(); };
+  winOn('pointermove', onMove, { passive: false });
+  winOn('touchmove', e => { if (wbDrag && e.touches[0]) move(e.touches[0].clientY, e); }, { passive: false });
+  winOn('pointerup', onUp); winOn('pointercancel', onUp); winOn('touchend', onUp); winOn('touchcancel', onUp);
+}
+
 // ---------- Gyms (v80) ----------
 // profile.gyms = [{"id","name","icon"}]; id 'home' is the home gym (Lifetime for Jack). Other gyms work like the v78 trip gym:
 // their sets carry '[gym <name> | trip:<id> ...]', stay out of home suggestions and history, and get a Trip swap per exercise.
@@ -945,7 +1102,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, wbOf, isFirstEx };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }
@@ -1500,7 +1657,7 @@ function lastDone(c) {
   return ds.length ? ds[ds.length - 1] : '';
 }
 function resItem(c, cur, custom) {
-  const ok = rMode === 'add' || custom || related(c, cur), g = grpOf(c), e = eqOf(c), ld = custom ? '' : lastDone(c);
+  const ok = rMode === 'add' || rMode === 'wblock' || custom || related(c, cur), g = grpOf(c), e = eqOf(c), ld = custom ? '' : lastDone(c);
   const col = (window.CoachMGColor || {})[g] || '#9e9e9e', sel = rSel.some(x => P_.norm(x.name) === P_.norm(c.name));
   const ldTxt = ld ? new Date(ld + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: ld.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' }) : '';
   return '<div class="ri' + (sel ? ' sel' : '') + '" data-pick="' + esc(c.name) + '"' + (custom ? ' data-custom="1"' : '') + '><span class="ck"></span><div class="rt"><b>' + esc(custom ? 'Use "' + c.name + '"' : c.name) + '</b>' + '' + '<br>' +
@@ -1525,17 +1682,17 @@ function rPills() {
 function rRender() {
   rPills();
   const q = $('rq').value.trim(), cur = curInfo(rEx);
-  const excl = rMode === 'replace' ? new Set([P_.norm(rEx.canonical)]) : new Set(cardsFor().map(c => P_.norm(c.canonical)));
+  const excl = rMode === 'replace' ? new Set([P_.norm(rEx.canonical)]) : rMode === 'wblock' ? new Set() : new Set(cardsFor().map(c => P_.norm(c.canonical)));
   let list = (q ? searchCat(q, true) : catalog().slice().sort((a, b) => a.name.localeCompare(b.name))).filter(c => !excl.has(P_.norm(c.name)) && rFilt(c));
   const n = list.length; list = list.slice(0, 100);
   $('rres').innerHTML = (list.length ? list.map(c => resItem(c, cur)).join('') + (n > 100 ? '<div class="s2">Showing 100 of ' + n + '. Search or filter to narrow it.</div>' : '') : '<div class="s2">No match' + (rF.mg.length || rF.eq.length || rF.done ? ' with these filters' : '') + '.</div>') +
     (q ? resItem({ name: q }, cur, true) : '');
   rGo();
 }
-function rGo() { const n = rSel.length; $('rgo').classList.toggle('on', n > 0 || rMode !== 'add'); $('rgob').classList.toggle('dim', !n); $('rgob').textContent = rMode === 'add' ? 'Add' + (n > 1 ? ' ' + n + ' exercises' : '') : rSel[0] ? 'Replace with ' + rSel[0].name : 'Replace'; }
+function rGo() { const n = rSel.length; const adding = rMode === 'add' || rMode === 'wblock'; $('rgo').classList.toggle('on', n > 0 || !adding); $('rgob').classList.toggle('dim', !n); $('rgob').textContent = adding ? 'Add' + (n > 1 ? ' ' + n + ' exercises' : '') : rSel[0] ? 'Replace with ' + rSel[0].name : 'Replace'; }
 function rToggle(name, custom) {
   const i = rSel.findIndex(x => P_.norm(x.name) === P_.norm(name));
-  if (i >= 0) rSel.splice(i, 1); else if (rMode === 'add') rSel.push({ name, custom }); else rSel = [{ name, custom }];
+  if (i >= 0) rSel.splice(i, 1); else if (rMode === 'add' || rMode === 'wblock') rSel.push({ name, custom }); else rSel = [{ name, custom }];
   document.querySelectorAll('#repl .ri').forEach(el => el.classList.toggle('sel', rSel.some(x => P_.norm(x.name) === P_.norm(el.dataset.pick))));
   rGo();
 }
@@ -1583,11 +1740,12 @@ $('cexs').onclick = () => {
 $('rgob').onclick = () => {
   const nc = rSel.find(x => x.custom && !catFind(x.name));
   if (nc) return classifyNew(nc.name, nm => { nc.name = nm; $('rgob').onclick(); });
-  if (!rSel.length) return msgPop(rMode === 'add' ? 'Pick an exercise first. Tap one in the list, then tap Add.' : 'Pick an exercise first. Tap one in the list, then tap Replace.'); if (rMode === 'add') addMany(rSel.slice()); else pickReplace(rSel[0].name, !!rSel[0].custom); };
+  if (!rSel.length) return msgPop(rMode === 'add' || rMode === 'wblock' ? 'Pick an exercise first. Tap one in the list, then tap Add.' : 'Pick an exercise first. Tap one in the list, then tap Replace.'); if (rMode === 'wblock') addWblockMany(rSel.slice()); else if (rMode === 'add') addMany(rSel.slice()); else pickReplace(rSel[0].name, !!rSel[0].custom); };
 function curInfo(ex) { return { canonical: ex.canonical, name: ex.canonical, muscles: ex.muscles, rest_muscle: ex.rest_muscle, types: ex.types }; }
 function replMode(add) {
   rMode = add ? 'add' : 'replace';
   $('rscope').previousElementSibling.textContent = add ? 'Add for' : 'Replace for';
+  $('rscope').style.display = $('rscope').previousElementSibling.style.display = '';
   $('rreason').style.display = $('rreason').previousElementSibling.style.display = add ? 'none' : '';
 }
 function openAdd() {
@@ -1839,7 +1997,7 @@ function tipUpcoming(force, withQuote, cur) { // after Start workout or after th
 // Rule 2 (intended): after the last planned set of an exercise, the next unlogged exercise's tip pops up even if it was seen before.
 function tipNext(ex) { if (rowsFor(ex, true).length >= plannedCount(ex)) tipUpcoming(true, false, ex); }
 function render() {
-  if (drag) { drag.rerender = true; return; } // v135: a background refresh (20 s load) mid-drag rebuilt the cards, so the drop was lost; render once the finger lifts
+  if (drag || wbDrag) { if (drag) drag.rerender = true; return; } // v135: a background refresh (20 s load) mid-drag rebuilt the cards, so the drop was lost; render once the finger lifts
   const main = $('main'), d = days[dayKey];
   const nx = loggableId();
   $('prof').value = P;
@@ -1852,7 +2010,7 @@ function render() {
     return;
   }
   $('sub').textContent = subWeek() + ' - ' + titleGym(titleCase(d.title));
-  main.innerHTML = '<div id="meso">' + mesoHTML() + '</div><div id="wstart">' + wstartHTML() + '</div>' + weekBoxHTML(weekNotesFor(null), true) + cardsFor().map((ex, i) => {
+  main.innerHTML = '<div id="meso">' + mesoHTML() + '</div><div id="wstart">' + wstartHTML() + '</div>' + weekBoxHTML(weekNotesFor(null), true) + wblockHTML() + cardsFor().map((ex, i) => {
     const n = ex.note, dl = dlNow() && !isStretch(ex); // v148 (Jack, Nov 16): deload cards say easy sets with plenty in reserve, not 'True failure. Last set: drop set'
     const chips = (dl ? [n.sets ? String(n.sets).replace(/^(\d+)/, m => String(Math.ceil(+m / 2))) : '', n.failure || (n.plan_txt || []).length ? 'Easy sets, plenty in reserve' : '', n.rest] : [n.sets].concat(n.plan_txt || []).concat([n.failure, n.rest])).filter(Boolean).map(c => '<span class="chip">' + esc(c) + '</span>').join('');
     const TECH_TXT = /\b(?:drop[- ]?sets?|myo[- ]?reps?|myo[- ]?rep match|run(?:ning)? the rack|rest[- ]pause|failure)\b/i;
@@ -1876,11 +2034,17 @@ function render() {
   main.querySelectorAll('.card h2 .ico.off').forEach(b => b.onclick = e => { e.stopPropagation(); toast('No demo video for this exercise yet'); });
   main.querySelectorAll('[data-m]').forEach(b => b.onclick = e => { e.stopPropagation(); openMenu(+b.dataset.m, b); });
   enableDrag(main);
+  enableWbDrag($('wblock'));
   markTwo();
   main.querySelectorAll('details.cn').forEach(d => d.addEventListener('toggle', () => { const cb = d.querySelector('.cnbtn'); if (cb) cb.setAttribute('aria-label', d.open ? 'Collapse instructions' : 'Expand instructions'); const m = jget(cnKey(), {}); m[d.dataset.cn] = d.open; jset(cnKey(), m); }));
   gymBind(main);
   lpBind(main);
   main.onclick = e => {
+    if (e.target.closest('[data-wb-menu]')) { e.stopPropagation(); wblockMenu(); return; }
+    if (e.target.closest('[data-wb-add]')) { e.stopPropagation(); openAddWblock(); return; }
+    const wrb = e.target.closest('[data-wb-row]'); if (wrb) { e.stopPropagation(); wblockMenu(wrb.dataset.wbRow); return; }
+    const wrm = e.target.closest('[data-wb-rm]'); if (wrm) { e.stopPropagation(); removeWblockRow(wrm.dataset.wbRm); return; }
+    const wlg = e.target.closest('[data-wb-log]'); if (wlg) { e.stopPropagation(); if (!wlg.disabled) logWblock(wlg.dataset.wbLog); return; }
     const dxb = e.target.closest('[data-del]'); if (dxb) { e.stopPropagation(); askDelete(dxb.dataset.del); return; } // v148: X on a logged set
     const dpb = e.target.closest('[data-del-plan]'); if (dpb) { e.stopPropagation(); removePlanSlot(dpb.dataset.delPlan, dpb.dataset.delKind, +dpb.dataset.delI); return; } // v156: X on an unlogged planned set
     const plb = e.target.closest('[data-pl]'); if (plb) { const d = plb.parentElement.querySelector('.wup'); if (d) d.hidden = !d.hidden; return; }
@@ -1906,6 +2070,7 @@ function render() {
 }
 function update() {
   cardsFor().forEach((ex, i) => { const s = $('s' + i), l = $('l' + i), b = $('b' + i); if (s) { const h = setsHTML(ex); if (s.innerHTML !== h && !(s.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) s.innerHTML = h; } if (l) l.textContent = lastTime(ex); if (b) b.textContent = btnLabel(ex); });
+  const wb = $('wblock'); if (wb) { const h = wblockHTML(); if (h && wb.outerHTML !== h) { const tmp = document.createElement('div'); tmp.innerHTML = h; const n = tmp.firstChild; wb.replaceWith(n); enableWbDrag(n); } } else if (wblockOn()) { sig = ''; render(); return; }
   const mz = $('meso'); if (mz) { const mh = mesoHTML(); if (mz.innerHTML !== mh) mz.innerHTML = mh; }
   updWstart(); renderFinish(); markActive();
 }
@@ -2151,6 +2316,7 @@ function wmItems() {
     { id: 'delday', label: 'Delete this workout', on: !!S && del.on, why: del.why, run: deleteWorkout },
     { id: 'gym', label: 'Modify gym (current: ' + (S ? viewGymName() : '') + ')', on: !!S, why: '', run: openGymPick },
     { id: 'prog', label: 'Progress: weekly sets', on: !!S, why: '', run: openProg },
+    { id: 'wblock', label: wblockOn() ? 'Delete warm-up block' : 'Add warm-up block', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: wblockOn() ? deleteWblock : addWblock },
     { id: 'add', label: 'Add exercise', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: openAdd }
   ];
 }
@@ -2782,7 +2948,7 @@ let editId = null, doneTs = 0, drops = 0, prevRest = null;
 // Mini-sets after the opener (myo-reps / myo-rep match): stored as a '[mini N]' token at the end of notes (no new column, works with Code.gs v4).
 const MINI_RE = /\s*\[mini (\d+)\]\s*$/i;
 const miniOf = r => { const m = MINI_RE.exec((r && r.notes) || ''); return m ? +m[1] : 0; };
-const noteTxt = r => String((r && r.notes) || '').replace(MINI_RE, '');
+const noteTxt = r => wbStrip(String((r && r.notes) || '').replace(MINI_RE, ''));
 let minis = 0, formSetIdx = 0;
 function setMini(n, keep) { minis = Math.max(0, Math.min(9, n | 0)); $('fmv').textContent = String(minis); if (minis && !keep && drops) setDrops(0, true); exclUI(); }
 // Last set: myo-reps (mini-sets) or a drop set, never both. Picking one clears the other.
@@ -2969,9 +3135,10 @@ function setStretchMode(on, ex) {
   if (on && !(ex && ex.single)) { $('sides').style.display = 'none'; $('repsbox').style.display = 'block'; }
   const per = on && ex && ex.single; $('sangs').style.display = per ? 'grid' : 'none'; $('angbox').style.display = on && !per ? 'block' : 'none';
 }
-function openForm(i, ts, row) {
-  const ex = row ? (exFor(row.exercise) || { canonical: row.exercise, note: {}, single: !!row.left_reps, bodyweight: !!row.added_load }) : cardsFor()[i];
+function openForm(i, ts, row, preset) {
+  const ex = row ? (exFor(row.exercise) || preset || { canonical: row.exercise, note: {}, single: !!row.left_reps, bodyweight: !!row.added_load }) : (preset || cardsFor()[i]);
   formEx = ex; repsTyped = false; editId = row ? row.set_id : null; doneTs = ts || Date.now();
+  if (row) formWb = wbOf(row) || null; else if (!preset) formWb = null;
   const today = row ? [] : rowsFor(ex, true), prev = today.length ? today[today.length - 1] : null;
   $('sh').textContent = (row ? 'Edit: ' : '') + ex.canonical;
   $('fll').textContent = ex.bodyweight ? 'Added lb (0 if none)' : 'Load (lb)';
@@ -3017,6 +3184,7 @@ function openForm(i, ts, row) {
     const w = coachWarm(ex)[warmNext], wd = jget('coach_draft', null), dd = wd && wd.k === wDraftKey(ex, warmNext) ? wd : null; // v148: the slot's own draft (an edited weight kept after Cancel)
     if (w) { $('fl').value = String(dd && dd.load ? dd.load : w.w); $('fr').value = String(dd && dd.reps ? dd.reps : w.n); ftOptions(); ffSel.value = 'warm-up'; $('fsug').textContent = 'Warm-up ' + (warmNext + 1) + ' of ' + coachWarm(ex).length + ': ' + w.w + ' x ' + w.n + ' (Coach plan). ' + (w.cue ? w.cue + ' ' : '') + 'Logged as a warm-up, so it does not change the working set suggestions.'; setDrops(0); setMini(0); $('fmini').style.display = 'none'; bwLine(); plUpd(); }
   }
+  if (!row && formWb) { ftOptions(); ffSel.value = 'warm-up'; $('fsug').textContent = 'Warm-up block set. Logged as a warm-up, so it does not change the working set suggestions or weekly sets.'; setDrops(0); setMini(0); $('fmini').style.display = 'none'; bwLine(); plUpd(); }
   warmNow = !row && warmNext != null && !!coachWarm(ex)[warmNext]; warmSlot = warmNow ? warmNext : null; warmNext = null; repWarned = false;
   formBase = row || warmNow || rowPrefill ? null : formSug;
   if (formBase) { const d = jget('coach_draft', null); if (d && d.k === draftKey() && d.load) { $('fl').value = d.load; reEstimate(); } }
@@ -3052,12 +3220,12 @@ function sheetTop() { // after open, layout, and keyboard: put the popup at its 
 }
 // Rule (Jack, Oct 20, 2026): backing out of a new set without logging leaves the previous rest timer running as if the form was never opened
 // (same start, so elapsed time keeps counting; target unchanged). Only a saved set ends that rest.
-let restSnap = null, warmNow = false, warmSlot = null, repWarned = false;
+let restSnap = null, warmNow = false, warmSlot = null, repWarned = false, formWb = null;
 function closeForm(fromPop) {
   if (formEx && !editId && warmNow && warmSlot != null) { flPlates(); const w = coachWarm(formEx)[warmSlot], k = wDraftKey(formEx, warmSlot), l = $('fl').value.trim(), r = $('fr').value.trim(), od = jget('coach_draft', null); // v148: warm-ups keep an edited weight after Cancel, like working sets
     if (w && ((l && l !== String(w.w)) || (r && r !== String(w.n)))) jset('coach_draft', { k, load: l, reps: r }); else if (od && od.k === k) LS.removeItem('coach_draft'); }
   if (formEx && !editId && formBase) { flPlates(); const l = $('fl').value.trim(); if (l && l !== String(formBase.load)) { if (!formSug || String(formSug.load) !== l) reEstimate(); const s = formSug && String(formSug.load) === l ? formSug : null; jset('coach_draft', { k: draftKey(), load: l, reps: s ? String(s.reps) : '', why: s ? s.why : '' }); } else LS.removeItem('coach_draft'); }
-  if (formEx && !editId) { const t = getT(); if (t && t.firstSide) { t.hidden = true; t.firstSide = false; setT(t); } else if (restSnap && (!t || (t.hidden && t.start === restSnap.start))) setT(restSnap); } restSnap = null; $('sheet').classList.remove('open'); stopHold(); formEx = null; editId = null; stopRec(); if (fromPop !== true) popLayer('sheet'); if (S) applyState(S, false); }
+  if (formEx && !editId) { const t = getT(); if (t && t.firstSide) { t.hidden = true; t.firstSide = false; setT(t); } else if (restSnap && (!t || (t.hidden && t.start === restSnap.start))) setT(restSnap); } restSnap = null; formWb = null; $('sheet').classList.remove('open'); stopHold(); formEx = null; editId = null; stopRec(); if (fromPop !== true) popLayer('sheet'); if (S) applyState(S, false); }
 $('fcancel').onclick = closeForm; $('fxc').onclick = closeForm;
 $('fdel').onclick = async () => { const id = editId; if (!(await askBox({ title: 'Delete this set?', ok: 'Delete', danger: true }))) return; closeForm(); deleteSet(id, false); };
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeForm(); });
@@ -3081,6 +3249,7 @@ $('fsave').onclick = () => {
   if (ex.bodyweight) { const b = bodyweight(); if (b) { bw = String(b); total = String(Math.round((b + (parseFloat(load) || 0)) * 10) / 10); } }
   const mtok = minis > 0 && $('fmini').style.display !== 'none' ? '[mini ' + minis + ']' : '';
   const fields = { load, reps, failure_type: ffSel.value, notes: [$('fn').value.trim().replace(MINI_RE, ''), mtok].filter(Boolean).join(' '), drops: drops ? String(drops) : '', left_reps: L, right_reps: R, added_load: ex.bodyweight ? (load || '0') : '', bodyweight: bw, total_load: total };
+  if (formWb) { fields.failure_type = 'warm-up'; fields.notes = [wbStrip(fields.notes), '[wb:' + formWb + ']'].filter(Boolean).join(' '); }
   if (S && !(S.version >= 2)) { // old backend ignores the new columns: keep them readable in notes
     const x = [drops ? drops + (drops === 1 ? ' drop' : ' drops') : '', ex.single ? 'L ' + (L || '-') + ' R ' + (R || '-') : '', total ? 'total ' + total + ' (BW ' + bw + ' + ' + (load || 0) + ')' : ''].filter(Boolean).join('; ');
     if (x) fields.notes = (fields.notes ? fields.notes + ' | ' : '') + x;
@@ -3101,7 +3270,7 @@ $('fsave').onclick = () => {
   const nt = nextTarget(ex.canonical); let t = getT();
   if (t && !t.hidden) { t.target = nt.target; t.next = nt.next; t.firstSide = false; t.hidden = !!nt.last; t.exercise = ex.canonical; setT(t); }
   else { t = { start: doneTs, exercise: ex.canonical, target: nt.target, next: nt.next, hidden: !!nt.last }; setT(t); }
-  $('sheet').classList.remove('open'); formEx = null; restSnap = null; LS.removeItem('coach_draft'); stopRec(); popLayer('sheet');
+  $('sheet').classList.remove('open'); formEx = null; formWb = null; restSnap = null; LS.removeItem('coach_draft'); stopRec(); popLayer('sheet');
   if (mrmAdd && ex.added && formSetIdx === 0) mrmFill(ex, set);
   mrmAdd = false;
   update(); feedback(ex, set, before, prevRest, t ? t.target : 120, formSug);
@@ -3148,7 +3317,7 @@ function saveStretch(ex) {
   enqueue({ action: 'log', date: S.today, set });
   const nt = nextTarget(ex.canonical);
   setT({ start: Date.now(), exercise: ex.canonical, target: nt.target || 60, next: nt.next, hidden: !!nt.last });
-  $('sheet').classList.remove('open'); formEx = null; restSnap = null; LS.removeItem('coach_draft'); stopRec(); popLayer('sheet');
+  $('sheet').classList.remove('open'); formEx = null; formWb = null; restSnap = null; LS.removeItem('coach_draft'); stopRec(); popLayer('sheet');
   update(); const aft = () => { if (nt.last) finishPrompt(); }; if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return; aft();
 }
 // ---------- Feedback toasts ----------
