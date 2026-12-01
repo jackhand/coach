@@ -1881,7 +1881,6 @@ function render() {
   gymBind(main);
   lpBind(main);
   main.onclick = e => {
-    if (lpFired && Date.now() - lpFired < 900) { lpFired = 0; e.stopPropagation(); return; } // v157: the tap that ends a long-press does not also open the set
     const dxb = e.target.closest('[data-del]'); if (dxb) { e.stopPropagation(); askDelete(dxb.dataset.del); return; } // v148: X on a logged set
     const dpb = e.target.closest('[data-del-plan]'); if (dpb) { e.stopPropagation(); removePlanSlot(dpb.dataset.delPlan, dpb.dataset.delKind, +dpb.dataset.delI); return; } // v156: X on an unlogged planned set
     const plb = e.target.closest('[data-pl]'); if (plb) { const d = plb.parentElement.querySelector('.wup'); if (d) d.hidden = !d.hidden; return; }
@@ -2736,18 +2735,21 @@ if ($('tundo')) $('tundo').onclick = () => { // v131: the top-bar undo button is
 // which goes through the same Are you sure confirm and delete as the set's X. Moving more than 10 px (a scroll) or lifting early cancels it, so scrolling and the normal tap to edit still work.
 const LP_MS = 500;
 let lpFired = 0;
+// The click that ends a long-press is swallowed: on touch it would land on the new pop-up and close it, or open the set editor.
+document.addEventListener('click', e => { if (lpFired && Date.now() - lpFired < 900) { lpFired = 0; e.stopPropagation(); e.preventDefault(); } }, true);
 function lpBind(main) {
   let t = null, st = null;
   const clear = () => { clearTimeout(t); t = null; st = null; };
+  const fire = () => { const s0 = st; clear(); if (!s0) return; lpFired = Date.now(); try { if (navigator.vibrate) navigator.vibrate(30); } catch (er) {} setMenu(s0.sid); };
   main.onpointerdown = e => {
     clear(); if (e.button > 0) return;
     const li = e.target.closest('li[data-sid]'); if (!li || e.target.closest('button, a, input, select, textarea')) return;
     st = { x: e.clientX, y: e.clientY, sid: li.dataset.sid };
-    t = setTimeout(() => { const s0 = st; clear(); if (!s0) return; lpFired = Date.now(); try { if (navigator.vibrate) navigator.vibrate(30); } catch (er) {} setMenu(s0.sid); }, LP_MS);
+    t = setTimeout(fire, LP_MS);
   };
   main.onpointermove = e => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) clear(); };
   main.onpointerup = main.onpointercancel = clear;
-  main.oncontextmenu = e => { if (e.target.closest('li[data-sid]')) e.preventDefault(); };
+  main.oncontextmenu = e => { if (!e.target.closest('li[data-sid]')) return; e.preventDefault(); if (st) fire(); }; // Android sends contextmenu on a long-press: open the menu right away instead of the browser's
 }
 async function setMenu(sid) {
   const r = viewRows(true).find(x => x.set_id === sid); if (!r) return;
