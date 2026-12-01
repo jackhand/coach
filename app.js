@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 158; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 159; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -543,23 +543,27 @@ function putSetting(scope, key, value) {
   enqueue({ action: 'setting', scope, key, value });
 }
 // v158 (Jack, Dec 1, 2026): at most one warm-up block per workout, always first, before the first exercise.
-// Settings scope 'wblock', key = workout id, value { rows: [{ id, name }] }. Presence means the block is on (even with no rows).
-// Going forward only: past workouts are not migrated. Related warm-ups (lighter sets of the same lift) stay in that exercise's card.
+// Settings scope 'wblock', key = workout id, value { rows: [{ id, name, details? }] }. Presence means the block is on (even with no rows).
+// v159: program.md 'Warm-up block:' list seeds the block when there is no saved setting. { off: true } means the user deleted it, so the program list does not come back. Going forward only: past workouts are not migrated. Related warm-ups (lighter sets of the same lift) stay in that exercise's card.
 function wblockOf() { return sJSON('wblock', viewId, null); }
-function wblockOn() { const b = wblockOf(); return !!(b && typeof b === 'object'); }
-function wblockRows() { const b = wblockOf(); return (b && Array.isArray(b.rows)) ? b.rows.filter(r => r && r.id && r.name) : []; }
+function programWblock() {
+  const plan = ((days[dayKey] || {}).wblock) || [];
+  return plan.map((r, i) => ({ id: 'p' + (i + 1), name: r.canonical || r.name, details: r.details || '' })).filter(r => r.name);
+}
+function wblockOn() { const b = wblockOf(); if (b && b.off) return false; if (b && typeof b === 'object') return true; return programWblock().length > 0; }
+function wblockRows() { const b = wblockOf(); if (b && b.off) return []; if (b && Array.isArray(b.rows)) return b.rows.filter(r => r && r.id && r.name); return programWblock(); }
 function saveWblock(rows) { return putJSON('wblock', viewId, { rows: rows }, { what: 'warm-up block' }); }
 function addWblock() {
   if (wblockOn()) return;
   if (!days[dayKey] || wStatus()[viewId]) return toast(wStatus()[viewId] ? 'Already ' + wStatus()[viewId].state : 'No session planned');
-  if (!putJSON('wblock', viewId, { rows: [] }, { what: 'warm-up block' })) return;
+  if (!putJSON('wblock', viewId, { rows: programWblock() }, { what: 'warm-up block' })) return;
   sig = ''; applyState(S, true);
 }
 async function deleteWblock() {
   if (!wblockOn()) return;
   const n = wblockRows().length;
   if (!(await askBox({ title: 'Delete warm-up block?', body: n ? 'The block and its ' + n + (n === 1 ? ' row' : ' rows') + ' will be removed from this workout. Sets you already logged stay in your log.' : 'The warm-up block will be removed from this workout.', ok: 'Delete warm-up block', danger: true }))) return;
-  putSetting('wblock', viewId, '');
+  if (!putJSON('wblock', viewId, { off: true }, { what: 'warm-up block', shrink: true })) return;
   sig = ''; applyState(S, true);
 }
 function wblockEx(row) { return addedEx(row.name, 0, '1 x 8-12. Rest 1 min.'); }
@@ -623,7 +627,8 @@ function wblockHTML() {
   const rowH = row => {
     const ex = wblockEx(row), r = wblockSet(row), name = esc(row.name);
     const menu = '<button type="button" class="menu-btn" data-wb-row="' + esc(row.id) + '" aria-label="Row menu">&#8943;</button>';
-    const grip = '<span class="grip" aria-label="Drag to reorder">&#8801;</span><span class="wbname">' + name + '</span>';
+    const det = row.details ? '<span class="wbdet">' + esc(row.details) + '</span>' : '';
+    const grip = '<span class="grip" aria-label="Drag to reorder">&#8801;</span><span class="wbnamewrap"><span class="wbname">' + name + '</span>' + det + '</span>';
     if (r) return '<li class="wbrow logged" data-wbid="' + esc(row.id) + '" data-sid="' + esc(r.set_id) + '">' + grip + '<span class="val">' + esc(r.load || '-') + '</span><span class="val">' + esc(r.reps) + '</span>' + delBtn(r) + '<span class="lg on">&#10003;</span>' + menu + (r.pending || noteTxt(r) ? '<div class="s2" style="grid-column:2/-1">' + [r.pending ? 'pending sync' : '', esc(noteTxt(r))].filter(Boolean).join(' · ') + '</div>' : '') + '</li>';
     const on = canLog();
     return '<li class="wbrow plan" data-wbid="' + esc(row.id) + '">' + grip + '<span class="sn">W</span><span></span>' +
@@ -1102,7 +1107,7 @@ function smallerJump(ex, w) { // the next real weight above w when it is a small
   if (nx != null && nx - w < step) return nx; if (!Array.isArray(st) && st < step) return +(w + st).toFixed(2); return null;
 }
 // Test-mode only hook for the headless equipment tests (no data, no writes).
-if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, wbOf, isFirstEx };
+if (testOn()) window.__coachT = { basisOf: s => basisOf(s), barUnit, setBarUnit, barTxt, get days() { return days; }, get viewId() { return viewId; }, open: id => openWorkout(id), equipType, plateT, plateLine, barWeight, warmFor: (ex, l) => warmFor(ex, l || [ex]), stepFor, eqFactor, eqOf: c => eqOf(c), platesFor, techFor: d => techFor({ canonical: 'zz test', details: d }), tqShow, tipsFor, tipShow, cardsFor, plannedCount, warmRepPlan, suggest: (ex, i) => suggest(ex, i), evenArms, isBack, isMainLift, get S() { return S; }, rerender: () => { sig = ''; render(); }, dragging: () => !!drag, nextTarget, warmupRestOf, coachWarm, warmRowsToday, isWarm, estAt, brzyckiRepsAt, clampEstReps, wStatus, loggableId, wLabel, wmItems, canDeleteDay, deleteWorkout, removePlanSlot, removePlanned, workoutRows, canLog, askDelete, wblockOn, wblockRows, wblockOf, addWblock, deleteWblock, programWblock, wbOf, isFirstEx };
 // Per-side reps stay per side. Main reps is 'L/R' when sides differ; math uses the weaker side.
 const sideReps = r => { const L = parseInt(r.left_reps, 10), Rr = parseInt(r.right_reps, 10); return { L: isFinite(L) ? L : null, R: isFinite(Rr) ? Rr : null }; };
 function repN(r) { const s = sideReps(r), v = [s.L, s.R].filter(x => x != null); return v.length ? Math.min.apply(null, v) : (parseInt(r.reps, 10) || 0); }

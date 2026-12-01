@@ -370,7 +370,9 @@ details.cn:not([open])>summary{margin-bottom:-2px}
 .wblock .wblist{list-style:none;margin:0;padding:0}
 .wblock .wbrow{display:grid;grid-template-columns:34px 1fr auto auto 30px 36px 32px;gap:6px;align-items:center;background:#3a2e10;border-radius:10px;padding:9px 8px;margin:0 0 6px;border-left:3px solid #e0a030}
 .wblock .wbrow .grip{width:34px;min-width:34px;min-height:32px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#f2c14e;touch-action:none;user-select:none;cursor:grab}
+.wblock .wbrow .wbnamewrap{min-width:0;display:flex;flex-direction:column;gap:1px}
 .wblock .wbrow .wbname{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff4d6}
+.wblock .wbrow .wbdet{font-size:13px;font-weight:500;color:rgba(255,244,214,.72);white-space:normal;line-height:1.25}
 .wblock .wbrow .sn{color:#f2c14e;font-weight:700}
 .wblock .wbrow .val{font-weight:700}
 .wblock .wbrow.dragging{opacity:.96;box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 2px #e0a030;transform:scale(1.02);z-index:15;position:relative}
@@ -573,8 +575,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=158"></script>
-<script src="exlist.js?v=158"></script>
-<script src="app.js?v=158"></script>
+<script src="parse.js?v=159"></script>
+<script src="exlist.js?v=159"></script>
+<script src="app.js?v=159"></script>
 </body>
 </html>

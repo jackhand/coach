@@ -90,10 +90,10 @@
     Object.defineProperty(days, '_weekNotes', { value: wnotes, enumerable: false });
     for (const line of String(md || '').split(/\r?\n/)) {
       if (line.startsWith('## ')) { week = line.slice(3).trim(); const wm = /week\s+(\d+)/i.exec(week); wn = wm ? +wm[1] : 1;
-        const nm = /^week\s+(\d+)\s+notes\b/i.exec(week); notesW = nm ? +nm[1] : 0; if (notesW) cur = null; continue; }
+        const nm = /^week\s+(\d+)\s+notes\b/i.exec(week); notesW = nm ? +nm[1] : 0; cur = null; continue; }
       if (notesW) { const o = weekNoteLine(line, notesW); if (o) wnotes.push(o); continue; }
       let m = line.match(/^###\s+([A-Za-z]+)\s*:\s*(.*)$/);
-      if (m) { const key = m[1].toLowerCase(); cur = { day: cap(key), title: m[2].trim(), week, from: wn, exercises: [], footer: [] };
+      if (m) { const key = m[1].toLowerCase(); cur = { day: cap(key), title: m[2].trim(), week, from: wn, exercises: [], footer: [], wblock: [] };
         // Same day under a later '## ... Week N' heading = that day's plan from week N on (earlier weeks keep the earlier plan).
         if (days[key] && wn > (days[key].from || 1)) (days[key].variants = days[key].variants || []).push(cur); else days[key] = cur;
         continue; }
@@ -109,8 +109,16 @@
         cur.exercises.push({ n: +m[1], name: stripParens(name), full_name: name, details, note });
         continue;
       }
+      if (cur && /^warm-up block:\s*$/i.test(line.trim())) { cur._wb = true; continue; }
+      if (cur && cur._wb) {
+        const bm = line.match(/^\s*[-*]\s+(.*)$/);
+        if (bm) { const [name, details] = splitName(bm[1]); cur.wblock.push({ name: stripParens(name), full_name: name, details: details || '' }); continue; }
+        if (!line.trim()) continue;
+        cur._wb = false;
+      }
       if (cur && line.trim() && !line.startsWith(' ')) cur.footer.push(line.trim());
     }
+    Object.values(days).forEach(d0 => [d0].concat(d0.variants || []).forEach(d => { delete d._wb; }));
     return days;
   }
   function parseLibrary(md) {
@@ -139,7 +147,12 @@
     return out;
   }
   function enrich(days, lib) {
-    Object.values(days).forEach(d0 => [d0].concat(d0.variants || []).forEach(d => d.exercises.forEach(ex => {
+    Object.values(days).forEach(d0 => [d0].concat(d0.variants || []).forEach(d => {
+      (d.wblock || []).forEach(ex => {
+        const e = lookup(lib, ex.name) || lookup(lib, ex.full_name);
+        ex.canonical = e ? e.name : ex.name; ex.video = e ? e.video : '';
+      });
+      d.exercises.forEach(ex => {
       const e = lookup(lib, ex.name) || lookup(lib, ex.full_name);
       ex.canonical = e ? e.name : ex.name; ex.video = e ? e.video : ''; ex.muscles = e ? e.muscles : '';
       ex.match_keys = e ? e.keys : [norm(ex.name)];
@@ -147,7 +160,7 @@
       ex.single = !!(e && e.single) || /\b(single|one)[ -](arm|leg)\b|\bper (arm|leg|side)\b/i.test(ex.full_name + ' ' + ex.details);
       ex.bodyweight = !!(e && e.bodyweight); ex.stretch = !!(e && e.stretch) || /\bstretch\b|flexability/i.test(ex.full_name) /* v85: name only; 'deep stretch' in bench warm-up text made bench a stretch */; ex.setup = e ? e.setup : ''; ex.cue = e ? e.cue : ''; ex.equip = (e && e.equip) || ''; // raw field; the app's equipType() is the one place that interprets it
       let sm = (ex.note.sets || '').match(/^(\d+)\s*x/i); if (!sm) sm = (ex.details || '').match(/(\d+)\s*hold/i); ex.planned_sets = sm ? +sm[1] : ex.note.plan ? Math.max.apply(null, Object.keys(ex.note.plan).map(Number)) : (ex.stretch ? 1 : 3);
-    })));
+    }); }));
     return days;
   }
   function e1rm(load, reps) {
