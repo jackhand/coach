@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 162; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
+const APP_VERSION = 163; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -647,8 +647,10 @@ function wblockHTML() {
     const menu = '<button type="button" class="menu-btn" data-wb-row="' + esc(row.id) + '" aria-label="Row menu">&#8943;</button>';
     const det = row.details ? '<span class="wbdet">' + esc(row.details) + '</span>' : '';
     const grip = '<span class="grip" aria-label="Drag to reorder">&#8801;</span><span class="wbnamewrap"><span class="wbname">' + name + '</span>' + det + '</span>';
+    const vid = (() => { try { const c = catFind(row.name); return (c && c.video) || ''; } catch (e) { return ''; } })();
+    const play = vid ? '<a class="ico" href="' + esc(vid) + '" target="_blank" rel="noopener noreferrer" aria-label="Demo video">' + ICO_V + '</a>' : '<span class="ico-slot" aria-hidden="true"></span>';
     const chk = '<button type="button" class="lg' + (on ? ' on' : '') + '" data-wb-log="' + esc(row.id) + '" aria-label="' + (on ? 'Unmark done: ' : 'Mark done: ') + name + '"' + (can ? '' : ' disabled') + '>' + (on ? '&#10003;' : '') + '</button>';
-    return '<li class="wbrow' + (on ? ' logged' : ' plan') + '" data-wbid="' + esc(row.id) + '">' + grip + chk + menu + '</li>';
+    return '<li class="wbrow' + (on ? ' logged' : ' plan') + '" data-wbid="' + esc(row.id) + '">' + grip + play + chk + menu + '</li>';
   };
   return '<div id="wblock" class="wblock"><h2><span class="ttl"><span class="tn">Warm-up</span><span class="tm">Each row is one set. Check it off when it is done. Not counted in suggestions or weekly sets.</span></span><button type="button" class="menu-btn" data-wb-menu aria-label="Warm-up block menu">&#8943;</button></h2><div class="cbody">' +
     (rows.length ? '<ul class="wblist">' + rows.map(rowH).join('') + '</ul>' : '<div class="wbempty">No exercises yet. Add any exercise from the library. Adding the same one again creates another row, which is another set.</div>') +

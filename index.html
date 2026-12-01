@@ -368,7 +368,7 @@ details.cn:not([open])>summary{margin-bottom:-2px}
 .wblock h2 .ttl .tm{font-size:13px;font-weight:500;line-height:1.25;color:rgba(255,244,214,.78)}
 .wblock h2 .menu-btn{align-self:center;min-width:32px;min-height:32px;width:32px;height:32px;margin:0;padding:0;flex:0 0 32px;font-size:20px;background:none;border:0;color:inherit}
 .wblock .wblist{list-style:none;margin:0;padding:0}
-.wblock .wbrow{display:grid;grid-template-columns:34px 1fr 36px 32px;gap:6px;align-items:center;background:#3a2e10;border-radius:10px;padding:9px 8px;margin:0 0 6px;border-left:3px solid #e0a030}
+.wblock .wbrow{display:grid;grid-template-columns:34px 1fr 32px 36px 32px;gap:6px;align-items:center;background:#3a2e10;border-radius:10px;padding:9px 8px;margin:0 0 6px;border-left:3px solid #e0a030}
 .wblock .wbrow .grip{width:34px;min-width:34px;min-height:32px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#f2c14e;touch-action:none;user-select:none;cursor:grab}
 .wblock .wbrow .wbnamewrap{min-width:0;display:flex;flex-direction:column;gap:1px}
 .wblock .wbrow .wbname{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff4d6}
@@ -380,6 +380,9 @@ details.cn:not([open])>summary{margin-bottom:-2px}
 .wblock .wbempty{color:var(--mut);font-size:14px;padding:8px 4px}
 .wblock .wbrow .menu-btn{background:none;border:0;color:#fff4d6;min-width:32px;min-height:32px;font-size:20px;padding:0}
 .wblock .wbrow .lg{width:36px;height:36px}
+.wblock .wbrow .ico{background:none;border:0;color:#fff4d6;min-width:32px;min-height:32px;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;padding:0;text-decoration:none;margin:0}
+.wblock .wbrow .ico svg{width:19px;height:19px}
+.wblock .wbrow .ico-slot{width:32px;min-width:32px;height:32px}
 </style>
 </head>
 <body>
@@ -576,8 +579,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=162"></script>
-<script src="exlist.js?v=162"></script>
-<script src="app.js?v=162"></script>
+<script src="parse.js?v=163"></script>
+<script src="exlist.js?v=163"></script>
+<script src="app.js?v=163"></script>
 </body>
 </html>

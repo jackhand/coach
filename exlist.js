@@ -68,7 +68,7 @@ const L = [
 ['Barbell row','Mid back, lats, lower back','back','barbell','compound','bent over row'],
 ['T-bar row','Mid back, lats','back','machine_plate','compound','landmine row'],
 ['Rope straight-arm pulldown','Lats','back','cable','isolation','straight-arm cable pulldown, rope straight pulldowns, rope straight pulldown, lat prayer, straight arm pulldown, straight arm rope pulldown, straight-arm rope pulldown, rope pulldown, straight arm rope pulldowns'],
-['Back extension','Lower back, glutes, hamstrings','lower back','bodyweight_loadable','compound,warm-up','hyperextension, 45 degree back extension'],
+['Back extension','Lower back, glutes, hamstrings','lower back','bodyweight_loadable','compound','hyperextension, 45 degree back extension'],
 ['Back squat','Quads, glutes, adductors','quads','barbell','compound','squat, barbell back squat, barbell squat, high bar squat, low bar squat'],
 ['Hack squat','Quads, glutes','quads','machine_plate','compound','hack squat machine'],
 ['Pendulum squat','Quads, glutes','quads','machine_plate','compound',''],
