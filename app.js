@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 168; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v168: training block planner (create, templates, ailments, End block, end-of-block flow).
+const APP_VERSION = 169; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v169: remove mid-block ailment one-tap swap (Jack rejected Q6); board uses the shared hold-and-drag; auto-name is Block starting <Sunday>; End block and resize work on in-progress blocks, including Coach-made ones.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -869,6 +869,8 @@ function openWorkout(id) {
 const wParse = id => { const m = /^W(\d+)-([a-z]+)$/.exec(id || ''); return m ? { w: +m[1], day: m[2] } : null; };
 const wIndex = id => { const p = wParse(id); return p ? (p.w - 1) * 10 + DAYS.indexOf(p.day) : -1; };
 const mondayOf = iso => { const t = new Date(iso + 'T12:00:00'); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
+const sundayOf = iso => { const t = new Date(iso + 'T12:00:00'); t.setDate(t.getDate() - t.getDay()); return t.toISOString().slice(0, 10); }; // Sunday of that calendar week (America/New_York when the phone is set to it)
+const weekSunday = w => { const t = new Date(mesoCfg().start + 'T12:00:00'); t.setDate(t.getDate() + (Math.max(1, w) - 1) * 7); return sundayOf(t.toISOString().slice(0, 10)); }; // Sunday that starts the week numbered w
 const weekdayOf = iso => DAYS[(new Date(iso + 'T12:00:00').getDay() + 6) % 7];
 function weekOf(iso) { const st = new Date(mesoCfg().start + 'T12:00:00'), d = new Date(iso + 'T12:00:00'); return Math.max(1, Math.floor((d - st) / 604800000) + 1); }
 // Workout of a logged set: stored id, else inferred (older rows): week from date, day from the program day containing the exercise.
@@ -917,11 +919,11 @@ function spans() {
       out.push({ num, w0: w, len, dl: len >= full ? full : 0, tw, b }); w += len; num++; continue;
     }
     let len = L; if (b && b.startWeek < w + L) len = b.startWeek - w;
-    out.push({ num, w0: w, len, dl: len === L ? D : 0, legacy: true }); w += len; num++;
+    out.push({ num, w0: w, len, dl: len === L ? D : 0, tw: (len === L && D) ? Math.max(1, D - 1) : len, legacy: true }); w += len; num++;
   }
   return (spanMemo = out);
 }
-function spanOf(w) { const a = spans(); for (const s of a) if (w >= s.w0 && w < s.w0 + s.len) return s; const L = BL(), D = +((S && mesoCfg().deload) || 0); const n = Math.floor((w - 1) / L); return { num: n + 1, w0: n * L + 1, len: L, dl: D, legacy: true }; }
+function spanOf(w) { const a = spans(); for (const s of a) if (w >= s.w0 && w < s.w0 + s.len) return s; const L = BL(), D = +((S && mesoCfg().deload) || 0); const n = Math.floor((w - 1) / L); return { num: n + 1, w0: n * L + 1, len: L, dl: D, tw: D ? Math.max(1, D - 1) : L, legacy: true }; }
 const blockOf = w => spanOf(w).num;
 const wib = w => w - spanOf(w).w0 + 1;
 const isDeload = w => { const s = spanOf(w); return !!s.dl && wib(w) === s.dl; };
@@ -1582,17 +1584,22 @@ function mesoGrid() {
   return h + '</table>';
 }
 // Drag to reorder: long-press the green heading, then drag up/down.
+// Shared by the workout screen and the block board. Call enableDrag(main) for the workout (same as before).
+// Optional second argument: { itemSel, handleSel, scroller, collapse, idOf, onSave, onIdle, ignoreSel }.
 const DRAG_ANIM = 280;
+function dragScrollBy(sc, dy) { if (!sc || sc === window) window.scrollBy(0, dy); else sc.scrollTop += dy; }
 // Keep an element's top at a target screen position while cards collapse or expand.
-function anchor(el, offset, targetY) {
+function anchor(el, offset, targetY, sc) {
+  sc = sc || window;
   const until = performance.now() + DRAG_ANIM + 60;
-  const step = () => { const d = el.getBoundingClientRect().top - (targetY() - offset); if (Math.abs(d) > 0.5) window.scrollBy(0, d); if (performance.now() < until) requestAnimationFrame(step); };
+  const step = () => { const d = el.getBoundingClientRect().top - (targetY() - offset); if (Math.abs(d) > 0.5) dragScrollBy(sc, d); if (performance.now() < until) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 let dragCleanup = [];
 const winOn = (t, f, o) => { window.addEventListener(t, f, o); dragCleanup.push(() => window.removeEventListener(t, f, o)); };
 // One drag at a time. Started by a long-press on the heading, or immediately from the ≡ handle.
-let drag = null;
+let drag = null, dragGuard = false;
+function dragIdOf(el, d) { return d && d.idOf ? d.idOf(el) : el.dataset.name; }
 function saveOrder(main, moved) {
   const names = [...main.querySelectorAll('.card')].map(c => c.dataset.name);
   putJSON('order', dayKeyOf(), names, { shrink: true, what: 'exercise order' });
@@ -1602,28 +1609,36 @@ function saveOrder(main, moved) {
     if (c) { const top = () => c.getBoundingClientRect().top - (Math.max(barH(), 0) + 8); window.scrollBy(0, top()); requestAnimationFrame(() => { const d = top(); if (Math.abs(d) > 1) window.scrollBy(0, d); }); } // v139 (Jack, Nov 10): the dropped exercise becomes the topmost card on screen
   }, DRAG_ANIM + 40);
 }
-function startDrag(main, card, y, pointerId, h) {
+function startDrag(main, card, y, pointerId, h, opt) {
   if (drag) return;
+  opt = opt || {};
+  const itemSel = opt.itemSel || '.card', scroller = opt.scroller || window;
   // Rule (Jack, Oct 20, 2026): on hold everything collapses, then the page scrolls so the held card's collapsed row sits under the finger.
   // The card keeps its slot (hold #4 without moving = stays #4). Nothing reorders or auto-scrolls until the finger has moved on purpose.
-  drag = { main, card, lastY: y, y0: y, moved: false, auto: null, order0: [...main.querySelectorAll('.card')].map(c => c.dataset.name).join('|') };
-  card.classList.add('dragging'); document.body.classList.add('dragmode');
+  drag = { main, card, lastY: y, y0: y, moved: false, auto: null, itemSel, scroller, collapse: opt.collapse !== false, idOf: opt.idOf, onSave: opt.onSave || saveOrder, onIdle: opt.onIdle, order0: [...main.querySelectorAll(itemSel)].map(c => (opt.idOf ? opt.idOf(c) : c.dataset.name)).join('|') };
+  dragGuard = true; card.classList.add('dragging'); document.body.classList.add('dragmode');
   if (h && pointerId != null) { try { h.setPointerCapture(pointerId); } catch (x) {} }
   if (navigator.vibrate) { try { navigator.vibrate(30); } catch (x) {} }
   drag.grab = Math.min(30, Math.max(8, y - card.getBoundingClientRect().top));
-  main.classList.add('collapsed');
-  anchor(card, drag.grab, () => drag ? drag.y0 : y); // root-cause fix: scroll the collapsed slot under the finger instead of leaving the finger over other cards
+  if (drag.collapse) main.classList.add('collapsed');
+  anchor(card, drag.grab, () => drag ? drag.y0 : y, scroller); // root-cause fix: scroll the collapsed slot under the finger instead of leaving the finger over other cards
   dragFollow();
   drag.auto = setInterval(() => {
     if (!drag) return;
     if (!drag.moved) { dragFollow(); return; }
-    const dy = drag.lastY < 110 ? -14 : drag.lastY > innerHeight - 230 ? 14 : 0;
-    if (dy) { window.scrollBy(0, dy); dragSwap(); }
+    let dy;
+    if (drag.scroller && drag.scroller !== window) {
+      const box = drag.scroller.getBoundingClientRect();
+      dy = drag.lastY < box.top + 80 ? -14 : drag.lastY > box.bottom - 80 ? 14 : 0;
+    } else {
+      dy = drag.lastY < 110 ? -14 : drag.lastY > innerHeight - 230 ? 14 : 0;
+    }
+    if (dy) { dragScrollBy(drag.scroller, dy); dragSwap(); }
     dragFollow(); // keeps the card under the finger while the other cards collapse
   }, 30);
 }
 function dragSwap() {
-  const { main, card, lastY } = drag, cards = [...main.querySelectorAll('.card')];
+  const { main, card, lastY, itemSel } = drag, cards = [...main.querySelectorAll(itemSel)];
   for (const c of cards) {
     if (c === card) continue; const r = c.getBoundingClientRect(), mid = r.top + r.height / 2;
     if (lastY < mid && cards.indexOf(c) < cards.indexOf(card)) { c.before(card); return; }
@@ -1638,25 +1653,29 @@ function dragFollow() { // v80: the lifted card sits under the finger; slots cha
 }
 function endDrag() {
   if (!drag) return;
-  const { main, card, auto, order0, rerender } = drag; clearInterval(auto);
-  const changed = [...main.querySelectorAll('.card')].map(c => c.dataset.name).join('|') !== order0; // v85: save and toast only when the order really changed
+  const { main, card, auto, order0, rerender, itemSel, scroller, collapse, onSave, onIdle } = drag; clearInterval(auto);
+  const changed = [...main.querySelectorAll(itemSel)].map(c => dragIdOf(c, drag)).join('|') !== order0; // v85: save and toast only when the order really changed
+  const moved = dragIdOf(card, drag);
   card.style.transform = ''; card.classList.remove('dragging'); document.body.classList.remove('dragmode');
   const top = Math.max(90, card.getBoundingClientRect().top);
   drag = null;
-  anchor(card, 0, () => top); main.classList.remove('collapsed');
-  if (changed) saveOrder(main, card.dataset.name); else if (rerender) setTimeout(render, DRAG_ANIM + 40); // same order (no move, or dragged back to the same slot): nothing saved, no toast
+  if (dragGuard) setTimeout(() => { dragGuard = false; }, 50);
+  anchor(card, 0, () => top, scroller); if (collapse) main.classList.remove('collapsed');
+  if (changed) onSave(main, moved); else if (rerender) setTimeout(onIdle || render, DRAG_ANIM + 40); // same order (no move, or dragged back to the same slot): nothing saved, no toast
 }
-function enableDrag(main) {
+function enableDrag(main, opt) {
+  opt = opt || {};
+  const itemSel = opt.itemSel || '.card', handleSel = opt.handleSel || 'h2', ignoreSel = opt.ignoreSel || '.menu-btn';
   dragCleanup.forEach(f => f()); dragCleanup = [];
   let timer = null, pend = null;
   const cancelPress = () => { clearTimeout(timer); timer = null; pend = null; };
-  main.querySelectorAll('.card h2').forEach(h => {
-    const card = h.closest('.card');
+  main.querySelectorAll(handleSel).forEach(h => {
+    const card = h.closest(itemSel) || (h.matches(itemSel) ? h : null); if (!card) return;
     h.addEventListener('pointerdown', e => {
-      if (e.target.closest('.menu-btn') || drag) return;
-      if (e.target.closest('.grip')) { e.preventDefault(); startDrag(main, card, e.clientY, e.pointerId, h); return; }
+      if (e.target.closest(ignoreSel) || drag) return;
+      if (e.target.closest('.grip')) { e.preventDefault(); startDrag(main, card, e.clientY, e.pointerId, h, opt); return; }
       cancelPress(); pend = { x: e.clientX, y: e.clientY };
-      timer = setTimeout(() => { timer = null; if (pend) startDrag(main, card, pend.y, e.pointerId, h); }, 450);
+      timer = setTimeout(() => { timer = null; if (pend) startDrag(main, card, pend.y, e.pointerId, h, opt); }, 450);
     });
     h.addEventListener('contextmenu', e => e.preventDefault());
     h.addEventListener('selectstart', e => e.preventDefault());
@@ -1671,6 +1690,8 @@ function enableDrag(main) {
   winOn('pointerup', up); winOn('pointercancel', () => { cancelPress(); if (drag) endDrag(); });
   winOn('touchend', up); winOn('touchcancel', up);
   winOn('contextmenu', e => { if (drag || pend) e.preventDefault(); });
+  // A long-press that starts a drag must not also fire a click on the handle (the board's name is a button). pointerup clears drag before the click, so remember it here.
+  winOn('click', e => { if (!dragGuard) return; dragGuard = false; e.preventDefault(); e.stopPropagation(); }, true);
 }
 function removePlanned(name) {
   const ex = cardsFor().find(x => x.canonical === name); if (!ex) return;
@@ -3561,7 +3582,7 @@ function blockDayMd(b) {
 }
 // The days of one week: a planner block's own week, else the program (program.md) for that week.
 function daysFor(w) {
-  const s = spanOf(w); if (!s.b) return P_.resolveDays(RAWDAYS, w);
+  const s = spanOf(w); if (!s.b || s.b.fromProgram) return P_.resolveDays(RAWDAYS, w);
   const k = s.b.id + '|' + h36(JSON.stringify([s.b.days, s.b.week]));
   if (!blockDayMemo[k]) { try { blockDayMemo[k] = oneArmDays(P_.enrich(P_.parseProgram(blockDayMd(s.b)), LIB)); } catch (e) { console.warn('block days', e); blockDayMemo[k] = {}; } }
   return blockDayMemo[k];
@@ -3593,7 +3614,7 @@ function spanDates(s, info) {
 }
 function blockMeta(s) {
   const info = spanInfo(s), dts = spanDates(s, info), tw = s.dl ? s.dl - 1 : s.len;
-  const auto = 'Block ' + slashD(dts.end) + '-' + slashD(dts.start);
+  const auto = 'Block starting ' + slashD(weekSunday(s.w0)); // start-week Sunday, not the first logged date and not the end date (Jack, Dec 6, 2026)
   const emph = s.b ? emphasisTxt(s.b.priorities) : '';
   const nd = trainDaysFor(s.w0).length;
   return { s, info, dts, name: (s.b && s.b.name) || auto, tw, weeksTxt: tw + (s.dl ? '+1' : '') + ' weeks', meta: nd + ' days' + (emph ? ' · ' + emph : '') + ' · ' + tw + (s.dl ? '+1' : '') + ' weeks' };
@@ -3745,16 +3766,16 @@ function bpOpen(scr, arg) {
   if (!S) return;
   $('bpw').classList.add('open');
   bpStack.push({ scr, arg: arg || {} });
-  const n = bpStack.length; pushLayer('bp' + n, () => { bpStack.pop(); if (bpStack.length) bpRender(); else $('bpw').classList.remove('open'); });
+  const n = bpStack.length; pushLayer('bp' + n, () => { bpStack.pop(); if (bpStack.length) bpRender(); else bpHide(); });
   bpRender(); $('bpb').scrollTop = 0;
 }
-function bpBack() { const n = bpStack.length; if (!n) return; popLayer('bp' + n); bpStack.pop(); if (bpStack.length) { bpRender(); } else $('bpw').classList.remove('open'); }
+function bpBack() { const n = bpStack.length; if (!n) return; popLayer('bp' + n); bpStack.pop(); if (bpStack.length) { bpRender(); } else bpHide(); }
 function bpReplace(scr, arg) { if (!bpStack.length) return bpOpen(scr, arg); bpStack[bpStack.length - 1] = { scr, arg: arg || {} }; bpRender(); $('bpb').scrollTop = 0; }
 // Wait for pending history moves (a closed dialog's history.back) before the next one, so two moves never overlap and overshoot.
 function bpAfterPops(fn) { let t = 0; const go = () => { if (ignorePop && t++ < 40) return setTimeout(go, 25); fn(); }; go(); }
 function bpCloseAll(then) { // closes the planner window at once; then() runs after its history entries are gone
   let n = 0; while (layers.length && /^bp\d+$/.test(layers[layers.length - 1].name)) { if (layers.pop().pushed !== false) n++; }
-  bpStack = []; $('bpw').classList.remove('open');
+  bpStack = []; bpHide();
   bpAfterPops(() => { if (n) { ignorePop++; history.go(-n); } if (then) bpAfterPops(then); });
 }
 function bpTop() { return bpStack[bpStack.length - 1] || { scr: 'list', arg: {} }; }
@@ -3764,6 +3785,7 @@ function bpRender() {
     const R = BP_SCREENS[t.scr] || BP_SCREENS.list; const o = R(t.arg); title = o.title; h = o.html;
   } catch (e) { console.warn('planner', e); title = 'Training blocks'; h = '<div class="empty">Something went wrong here: ' + esc(e.message || e) + '</div>'; }
   $('bph').textContent = title; $('bpb').innerHTML = h; $('bpbk').hidden = bpStack.length < 2;
+  if (t.scr === 'board') enableBoardDrag();
 }
 const bpBtn = (act, label, cls, extra) => '<button type="button" class="btn ' + (cls || '') + '" data-bp="' + act + '"' + (extra || '') + '>' + label + '</button>';
 const bpNote = t => '<p class="s2 bpnote">' + t + '</p>';
@@ -3783,7 +3805,7 @@ const BP_SCREENS = {
     let h = bpBtn('hub', 'Create a training block');
     if (d) h += '<div class="bpcard bpdraft"><b>Draft in progress</b><div class="s2">Unsaved. Deleted automatically on ' + esc(fmtDay(d.expiresAt)) + '.</div><div class="bprow">' + bpBtn('resume', 'Resume', '') + bpBtn('discard', 'Discard', 'sec') + '</div></div>';
     if (act) h += '<div class="hm">Active block</div><button type="button" class="bpcard bpact" data-bp="prog:' + act.s.w0 + '"><b class="bpname">' + esc(act.name) + '</b><span class="s2">' + esc(weekLine(act.s)) + '</span><span class="s2">' + esc(act.meta) + '</span><span class="bpgo">Open block progress &rsaquo;</span></button>' +
-      (act.s.b && !act.info.ended ? bpBtn('end:' + act.s.w0, 'End block', 'sec') : '');
+      (!act.info.ended && !act.info.complete ? bpBtn('end:' + act.s.w0, 'End block', 'sec') : '');
     if (next) h += '<div class="hm">Up next</div><button type="button" class="bpcard" data-bp="editnext"><b class="bpname">' + esc(next.name) + '</b><span class="s2">Starts at Week ' + next.s.w0 + ', after your current block. Planned dates.</span><span class="s2">' + esc(next.meta) + '</span><span class="bpgo">View or change &rsaquo;</span></button>';
     if (!act && !next && !d) h += bpNote(namedSpans().some(m => m.info.started) ? 'No active block. Until you create one, your workouts follow the program Coach set up.' : 'No blocks yet. Create one to get started.');
     if (past.length) h += '<details class="bppast"><summary>Past blocks (' + past.length + ')</summary>' + past.map(m => '<button type="button" class="bpcard" data-bp="prog:' + m.s.w0 + '"><b class="bpname">' + esc(m.name) + '</b><span class="s2">' + esc(m.meta) + (m.info.ended ? ' · ended early' : '') + '</span></button>').join('') + '</details>';
@@ -3828,8 +3850,7 @@ const BP_SCREENS = {
   tpl(a) { return tplScreen(a); },
   tplprev(a) { return tplPrevScreen(a); },
   ail() { return ailScreen(); },
-  ailedit(a) { return ailEditScreen(a); },
-  ailswap(a) { return ailSwapScreen(a); }
+  ailedit(a) { return ailEditScreen(a); }
 };
 function weekLine(s) {
   const nx = loggableId(), p = wParse(nx), tw = s.dl ? s.dl - 1 : s.len;
@@ -3867,6 +3888,21 @@ function wizScreen(a) {
   return { title: a.adjust ? 'Adjust your copy' : 'Block builder', html: h };
 }
 // ----- Board -----
+
+function saveBoardOrder(list) {
+  const d = bpDraft(); if (!d || !bpDay) return;
+  const sl = slotsOf(d, bpDay);
+  const next = [...list.querySelectorAll('.bpslot')].map(el => sl[+el.dataset.i]).filter(Boolean);
+  if (next.length !== sl.length) return;
+  d.week[bpDay].slots = next; saveDraft(d);
+  const sc = $('bpb'), y = sc.scrollTop;
+  setTimeout(() => { bpRender(); sc.scrollTop = y; }, DRAG_ANIM + 40);
+}
+function enableBoardDrag() {
+  const list = $('bpb').querySelector('.bpslots'); if (!list) return;
+  enableDrag(list, { itemSel: '.bpslot', handleSel: '.bpsh', scroller: $('bpb'), collapse: false, ignoreSel: '.menu-btn, .bpsa', idOf: el => el.dataset.i, onSave: saveBoardOrder, onIdle: bpRender });
+}
+function bpHide() { $('bpw').classList.remove('open'); const main = $('main'); if (main) enableDrag(main); const wb = $('wblock'); if (wb) enableWbDrag(wb); }
 function boardScreen() {
   const d = bpDraft(); if (!d) return { title: 'Block board', html: bpNote('This draft is gone. Start again from Create a training block.') + bpBtn('hub', 'Create a training block') };
   if (!bpDay || !d.days.includes(bpDay)) bpDay = d.days[0] || null;
@@ -3882,9 +3918,9 @@ function boardScreen() {
     const sl = x.slots || [];
     h += sl.length ? '<ol class="bpslots">' + sl.map((s, i) => {
       const ag = s.name ? aggravates(s.name, am) : null;
-      return '<li class="bpslot"><div class="bpsm">' + (s.name ? '<button type="button" class="bpsn" data-bp="srep:' + i + '"><b>' + esc(s.name) + '</b></button><button type="button" class="bpsd" data-bp="sdet:' + i + '">' + esc(s.details || defDetails(s.name)) + '</button>' : '<button type="button" class="bpchoose" data-bp="srep:' + i + '">Choose an exercise' + (s.muscle ? ' (' + esc(s.muscle) + ')' : '') + '</button>') +
-        (s.why ? '<div class="warn">' + esc(s.why) + '</div>' : '') + (ag ? '<div class="warn">&#9888; May aggravate: ' + esc(ag) + '</div>' : '') + '</div>' +
-        '<div class="bpsa"><button type="button" data-bp="sup:' + i + '" aria-label="Move up"' + (i ? '' : ' disabled') + '>&uarr;</button><button type="button" data-bp="sdn:' + i + '" aria-label="Move down"' + (i < sl.length - 1 ? '' : ' disabled') + '>&darr;</button><button type="button" data-bp="sdel:' + i + '" aria-label="Remove">&times;</button></div></li>';
+      return '<li class="bpslot" data-i="' + i + '"><div class="bpsh"><span class="grip" aria-label="Drag to reorder">&#8801;</span><div class="bpsm">' + (s.name ? '<button type="button" class="bpsn" data-bp="srep:' + i + '"><b>' + esc(s.name) + '</b></button><button type="button" class="bpsd" data-bp="sdet:' + i + '">' + esc(s.details || defDetails(s.name)) + '</button>' : '<button type="button" class="bpchoose" data-bp="srep:' + i + '">Choose an exercise' + (s.muscle ? ' (' + esc(s.muscle) + ')' : '') + '</button>') +
+        (s.why ? '<div class="warn">' + esc(s.why) + '</div>' : '') + (ag ? '<div class="warn">&#9888; May aggravate: ' + esc(ag) + '</div>' : '') + '</div></div>' +
+        '<div class="bpsa"><button type="button" data-bp="sdel:' + i + '" aria-label="Remove">&times;</button></div></li>';
     }).join('') + '</ol>' : bpNote('No exercises on ' + DAYN(bpDay) + ' yet.');
     h += bpBtn('sadd', 'Add exercise', 'sec');
     if (d.days.some(y => ((d.week[y] || {}).slots || []).some(s => !s.name))) h += bpBtn('autofill', 'Autofill empty slots', 'sec');
@@ -3914,12 +3950,12 @@ function progScreen(a) {
     h += bpBtn('cal', 'Open the block calendar', 'sec');
   }
   if (info.started || here) h += bpBtn('savetpl:' + s.w0, 'Save a week as a template', 'sec');
-  if (s.b && !info.ended && !info.complete) {
+  if ((here || info.started) && !info.ended && !info.complete) {
     const curW = here ? np.w - s.w0 + 1 : 0, inDl = s.dl && curW === s.dl, dlStarted = dl.some(x => x.st);
-    h += '<div class="hm">Block length</div>' + wlcHTML(s.tw, { note: 'Changes the planned length. The deload stays last. Weeks already reached stay.' });
+    h += '<div class="hm">Block length</div>' + wlcHTML(s.tw, { note: 'Changes the planned length. The deload stays last. Weeks already completed or under way stay. Later blocks move with the new length.' });
     if (inDl && !dlStarted) h += bpBtn('skipdl', 'Skip the deload and keep training', 'sec');
     h += bpBtn('end:' + s.w0, 'End block', 'sec');
-  } else if (s.legacy && here) h += bpNote('Coach set up this block. To change its length, ask Coach. New blocks you create start after it.');
+  }
   return { title: 'Block progress', html: h };
 }
 // ----- Templates -----
@@ -3963,7 +3999,6 @@ function ailScreen() {
   let h = bpNote('Not medical advice. This list only steers which exercises the app recommends. It does not diagnose or treat anything. Follow your doctor or physical therapist on rehab.');
   h += act.length ? act.map(card).join('') : '<div class="bpcard"><b>Nothing is bothering you right now.</b><div class="s2">Add something when it comes up. Recommendations will steer around it.</div></div>';
   h += bpBtn('ailnew', 'Add an ailment');
-  if (act.length) { const n = ailSwapList().length; if (n) h += bpBtn('ailchk', 'Swap flagged lifts (' + n + ')', 'sec'); }
   if (old.length) h += '<details class="bppast"><summary>Past ailments (' + old.length + ')</summary>' + old.map(card).join('') + '</details>';
   return { title: 'Ailments', html: h };
 }
@@ -3985,36 +4020,6 @@ function ailEditScreen(a) {
   h += '<label class="bplab">Notes<textarea id="bpanote" rows="2">' + esc(x.notes || '') + '</textarea></label>';
   h += bpBtn('asave', 'Save', '', area ? '' : ' disabled') + (area ? '' : bpNote('Pick a body area first.')) + (a.id ? bpBtn('adel', 'Delete this ailment', 'sec') : '');
   return { title: a.id ? 'Edit ailment' : 'Add an ailment', html: h };
-}
-// Q6 (proposed): after a new ailment, offer a one-tap swap for flagged lifts in planner blocks (the block up next, or an active planner block from the next workout on).
-function ailSwapList() {
-  const am = avoidMap(), out = [], cur = curSpan(), ns = nextSlot();
-  const blocks = [];
-  if (cur && cur.b && !spanInfo(cur).ended) blocks.push({ b: cur.b, live: spanInfo(cur).started, s: cur });
-  if (ns.replace && (!cur || !cur.b || ns.replace.id !== cur.b.id)) blocks.push({ b: ns.replace, live: false });
-  blocks.forEach(({ b, live, s }) => (b.days || []).forEach(d => ((b.week[d] || {}).slots || []).forEach((sl, i) => {
-    const ag = sl.name && aggravates(sl.name, am); if (!ag) return;
-    const g = grpOf(catFind(sl.name) || { name: sl.name }), dd = { equipTypes: b.equipTypes, week: b.week, days: b.days, priorities: b.priorities };
-    const alt = g ? recommendFor(g, dd, d, { except: sl.name, like: sl.name })[0] : null;
-    out.push({ bid: b.id, live, num: s ? s.num : 0, day: d, i, name: sl.name, ag, alt: alt ? alt.name : '' });
-  })));
-  // The block in progress that Coach set up (no planner record): offer a rest-of-block swap, the same one the Replace sheet makes.
-  if (cur && !cur.b) { const inf = spanInfo(cur); if (inf.started && !inf.complete && !inf.ended) {
-    const np = wParse(loggableId()), w = np && np.w >= cur.w0 && np.w < cur.w0 + cur.len ? np.w : cur.w0, dd0 = daysFor(w), seen = new Set();
-    trainDaysFor(w).forEach(d => ((dd0[d] || {}).exercises || []).forEach((ex, i) => {
-      const can = ex.canonical || ex.name; if (!can || seen.has(can)) return; const bs = sJSON(can, 'bswap:B' + cur.num, null), nm = bs && bs.to ? bs.to : can;
-      const ag = aggravates(nm, am); if (!ag) return; seen.add(can);
-      const g = grpOf(catFind(nm) || { name: nm }), alt = g ? recommendFor(g, { week: {}, days: [] }, d, { except: nm, like: nm })[0] : null;
-      out.push({ bid: 'cur', live: true, legacy: true, num: cur.num, day: d, i, name: nm, can, ag, alt: alt ? alt.name : '' });
-    }));
-  } }
-  return out;
-}
-function ailSwapVisible() { const sk = bpTop().arg.skip || []; return ailSwapList().filter(x => !sk.includes(x.bid + x.day + x.i)); }
-function ailSwapScreen() {
-  const L = ailSwapVisible();
-  let h = L.length ? '<p>These planned lifts may aggravate what you just added. Swap them or keep them.</p>' + L.map((x, k) => '<div class="bpcard"><b>' + DAYN(x.day) + ': ' + esc(x.name) + '</b><div class="s2">May aggravate: ' + esc(x.ag) + (x.legacy ? ' · current block, from your next workout on' : x.live ? ' · applies from your next workout' : ' · block up next') + '</div><div class="bprow">' + (x.alt ? bpBtn('aswap:' + k, 'Swap to ' + esc(x.alt)) : '<span class="s2">No safer match found.</span>') + bpBtn('aswapk:' + k, 'Keep', 'sec') + '</div></div>').join('') : bpNote('Nothing planned needs a swap.');
-  return { title: 'Swap flagged lifts?', html: h };
 }
 // ----- Actions -----
 function bpReadBoardDraft() { return bpDraft(); }
@@ -4044,16 +4049,40 @@ function bpWlChange(dir) {
   if (n > BP_MAX) return toast(BP_MAXMSG); if (n < BP_MIN) return toast(BP_MINMSG);
   d.trainingWeeks = n; saveDraft(d); bpRender();
 }
+// Turn a Coach-made (legacy) block into a planner record so it can be ended or resized, without changing profile.meso or logged sets.
+// fromProgram keeps its weeks coming from the program Coach wrote, so remaining workouts do not switch to a one-week snapshot.
+function adoptSpan(s) {
+  if (!s) return null; if (s.b) return clone(s.b);
+  const tw = s.dl ? Math.max(1, s.dl - 1) : Math.max(1, s.len);
+  const b = { id: bid('b'), startWeek: s.w0, trainingWeeks: tw, days: trainDaysFor(s.w0).slice(), week: {}, source: 'coach', fromProgram: true, createdAt: new Date().toISOString() };
+  return bpPutBlock(b) ? b : null;
+}
+function shiftLaterBlocks(oldEnd, newEnd) { // later planner blocks move so they still start the week after this one
+  const delta = newEnd - oldEnd; if (!delta) return;
+  blockRecs().forEach(b => {
+    if (b.startWeek > oldEnd) {
+      const b2 = clone(b); b2.startWeek = b.startWeek + delta; b2.updatedAt = new Date().toISOString();
+      putJSON('blocks', b2.id, b2, { what: 'training block' });
+    }
+  });
+  spanMemo = null; blockDayMemo = {};
+}
 function progLen(w0, dir) {
-  const s = spans().find(x => x.w0 === w0); if (!s || !s.b) return;
-  const b = clone(s.b), n = (+b.trainingWeeks || 6) + dir, info = spanInfo(s), st = wStatus();
+  let s = spans().find(x => x.w0 === w0); if (!s) return;
+  if (!adoptSpan(s)) return; s = spans().find(x => x.w0 === w0); if (!s || !s.b) return;
+  const oldEnd = s.w0 + s.len - 1, b = clone(s.b), n = (+b.trainingWeeks || 6) + dir, info = spanInfo(s);
   if (n > BP_MAX) return toast(BP_MAXMSG); if (n < BP_MIN) return toast(BP_MINMSG);
-  const reached = Math.max(0, ...info.L.filter(x => x.st).map(x => x.w - s.w0 + 1)); // weeks with logged days stay
-  if (dir < 0 && n < reached) return toast('Week ' + reached + ' already has logged days, so the block cannot be shorter than that.');
   const nx = wParse(loggableId());
-  if (dir < 0 && nx && nx.w - s.w0 + 1 > n + 1) return toast('You are already past that week.');
+  const inBlock = nx && nx.w >= s.w0 && nx.w < s.w0 + s.len;
+  const reached = Math.max(0,
+    ...info.L.filter(x => x.st && !(s.dl && x.w - s.w0 + 1 === s.dl)).map(x => x.w - s.w0 + 1),
+    inBlock && !isDeload(nx.w) ? nx.w - s.w0 + 1 : 0);
+  if (dir < 0 && n < reached) return toast('Week ' + reached + ' is already under way, so the block cannot be shorter than that.');
   b.trainingWeeks = n; b.updatedAt = new Date().toISOString();
-  if (bpPutBlock(b)) { bpRender(); toast(n + ' training weeks + 1 deload week.'); }
+  if (!bpPutBlock(b)) return;
+  shiftLaterBlocks(oldEnd, s.w0 + n); // n training weeks + 1 deload: last week is w0+n
+  sig = ''; try { applyState(S, true); } catch (e) {}
+  bpRender(); toast(n + ' training weeks + 1 deload week.');
 }
 function bpPutBlock(b) { const ok = putJSON('blocks', b.id, b, { what: 'training block' }); spanMemo = null; blockDayMemo = {}; if (ok) { sig = ''; try { applyState(S, true); } catch (e) {} } return ok; }
 async function bpCreate() {
@@ -4074,9 +4103,10 @@ async function bpCreate() {
   toast(ns.now ? 'Block created. It starts with your next workout.' : 'Block created. It starts after your current block, at Week ' + ns.startWeek + '.', 8000);
 }
 async function bpEnd(w0) {
-  const s = spans().find(x => x.w0 === w0); if (!s || !s.b) return;
-  const info = spanInfo(s), st = wStatus();
-  if (!info.started) { if (await askBox({ title: 'Delete this planned block?', body: 'It has not started, so nothing is logged in it.', ok: 'Delete it', danger: true })) { putSetting('blocks', s.b.id, ''); spanMemo = null; sig = ''; applyState(S, true); bpCloseAll(() => bpOpen('list')); } return; }
+  let s = spans().find(x => x.w0 === w0); if (!s) return;
+  const info = spanInfo(s);
+  if (!info.started) { if (s.b && (await askBox({ title: 'Delete this planned block?', body: 'It has not started, so nothing is logged in it.', ok: 'Delete it', danger: true }))) { putSetting('blocks', s.b.id, ''); spanMemo = null; sig = ''; applyState(S, true); bpCloseAll(() => bpOpen('list')); } return; }
+  if (!adoptSpan(s)) return; s = spans().find(x => x.w0 === w0); if (!s || !s.b) return;
   const wk1 = info.L.filter(x => x.w === s.w0), wk1done = wk1.length && wk1.every(x => x.st);
   let keep = true;
   if (!wk1done) { const v = await choose({ title: 'Keep as a block or discard?', body: 'Week 1 is not finished. Discard removes this block from your list. Logged sets stay in your history either way.', options: [{ v: 'discard', label: 'Discard', cls: '' }, { v: 'keep', label: 'Keep as a block', cls: 'sec' }] }); if (!v) return; keep = v === 'keep'; }
@@ -4085,8 +4115,11 @@ async function bpEnd(w0) {
   const b = clone(s.b), nx = loggableId(), np = wParse(nx), inside = np && np.w >= s.w0 && np.w < s.w0 + s.len;
   const cut = inside ? nx : null; let endW = s.w0 + s.len - 1;
   if (cut) { const cw = np.w, used = info.L.some(x => x.w === cw && x.st) || viewRows(true, true).some(r => { const p = wParse(widOf(r)); return p && p.w === cw; }); endW = used ? cw : cw - 1; }
+  const oldEnd = s.w0 + s.len - 1;
   b.endedAt = new Date().toISOString(); b.cut = cut; b.endWeek = Math.max(s.w0, endW); if (!keep) b.discarded = true;
   if (!bpPutBlock(b)) return;
+  shiftLaterBlocks(oldEnd, b.endWeek);
+  sig = ''; try { applyState(S, true); } catch (e) {}
   const nx2 = loggableId(); if (nx2 && viewId !== nx2) { try { openWorkout(nx2); } catch (e) {} } // the cancelled days are gone; show the next real workout
   bpCloseAll(() => { if (v === 'new') bpOpen('hub', {}); else bpOpen('list'); });
   toast(keep ? 'Block ended. Your logged sets are kept.' : 'Block discarded. Your logged sets stay in your history.');
@@ -4188,7 +4221,6 @@ async function bpClick(e) {
     case 'sadd': return openBoardPicker('add');
     case 'srep': return openBoardPicker('rep', +x);
     case 'sdet': { const s = slotsOf(d, bpDay)[+x]; const nt = await askBox({ title: s.name, body: 'Sets, reps and rest, like: 3 x 8-12. Rest 2 min. You can add "True failure" or "Last set: myo-reps".', value: s.details || defDetails(s.name), ok: 'Save' }); if (nt == null) return; s.details = oneLine(nt); saveDraft(d); return bpRender(); }
-    case 'sup': case 'sdn': { const sl = slotsOf(d, bpDay), i = +x, j = k === 'sup' ? i - 1 : i + 1; if (j < 0 || j >= sl.length) return; [sl[i], sl[j]] = [sl[j], sl[i]]; saveDraft(d); return bpRender(); }
     case 'sdel': { const sl = slotsOf(d, bpDay); sl.splice(+x, 1); saveDraft(d); return bpRender(); }
     case 'autofill': return bpAutofill(false);
     case 'create': return bpCreate();
@@ -4202,7 +4234,7 @@ async function bpClick(e) {
       const pick = await choose({ title: 'Which week?', body: 'A template is one week. Pick the week to save.', options: opts }); if (!pick) return;
       return saveTemplateFrom(snapshotWeek(s, +pick));
     }
-    case 'skipdl': { const s = spans().find(z => z.w0 === t.arg.w0); if (!s || !s.b) return; if (s.tw >= BP_MAX) return toast(BP_MAXMSG); if (!(await askBox({ title: 'Skip the deload?', body: 'This week becomes training week ' + (s.tw + 1) + '. The deload moves to the end. The maximum is 12 training weeks.', ok: 'Keep training' }))) return; return progLen(s.w0, 1); }
+    case 'skipdl': { let s = spans().find(z => z.w0 === t.arg.w0); if (!s) return; if (!adoptSpan(s)) return; s = spans().find(z => z.w0 === t.arg.w0); if (!s || !s.b) return; if (s.tw >= BP_MAX) return toast(BP_MAXMSG); if (!(await askBox({ title: 'Skip the deload?', body: 'This week becomes training week ' + (s.tw + 1) + '. The deload moves to the end. The maximum is 12 training weeks.', ok: 'Keep training' }))) return; return progLen(s.w0, 1); }
     case 'tf': bpTplF.src = x; return bpRender();
     case 'tfd': bpTplF.days = +x; return bpRender();
     case 'tprev': return bpOpen('tplprev', { id: x, pick: true });
@@ -4215,7 +4247,6 @@ async function bpClick(e) {
     case 'tren': { const tp = tplById(x); const nn = await askBox({ title: 'Rename template', input: 'Template name', value: tp.name, ok: 'Save' }); if (nn == null || !oneLine(nn)) return; tp.name = oneLine(nn); tp.updatedAt = new Date().toISOString(); putJSON('tpl', tp.id, tp, { what: 'template' }); return bpRender(); }
     case 'tdel': { const tp = tplById(x); if (!(await askBox({ title: 'Delete "' + tp.name + '"?', body: 'Removes this template. Blocks you made from it are not touched.', ok: 'Delete', danger: true }))) return; putSetting('tpl', tp.id, ''); return bpBack(); }
     case 'ailnew': return bpOpen('ailedit', {});
-    case 'ailchk': return bpOpen('ailswap', {});
     case 'ailed': return bpOpen('ailedit', { id: x });
     case 'ailtog': case 'ailoff': { const a = ailList().find(z => z.id === x); if (!a) return; const on = k === 'ailtog' ? b.checked : false; a.status = on ? 'active' : 'cleared'; a.clearedAt = on ? null : new Date().toISOString(); putJSON('ail', a.id, a, { what: 'ailment' }); bpRender(); return toast(on ? 'Marked as still bothering you.' : 'Cleared. It no longer affects recommendations.'); }
     case 'aarea': { const f = t.arg.form; ailFormSync(f); f.areas = [x]; f.movements = ailMovesFor(x); return bpRender(); }
@@ -4228,21 +4259,9 @@ async function bpClick(e) {
       if (a.status === 'cleared' && !a.clearedAt) a.clearedAt = new Date().toISOString(); if (a.status === 'active') a.clearedAt = null;
       if (!putJSON('ail', a.id, a, { what: 'ailment' })) return;
       toast('Saved. Recommendations now steer around it.');
-      if (a.status === 'active' && ailSwapList().length) return bpReplace('ailswap', {});
       return bpBack();
     }
     case 'adel': { const f = t.arg.form; if (!(await askBox({ title: 'Delete this ailment?', body: 'It is removed from your list. To keep it as history, use Not bothering me now instead.', ok: 'Delete', danger: true }))) return; putSetting('ail', f.id, ''); return bpBack(); }
-    case 'aswap': case 'aswapk': {
-      const L = ailSwapVisible(), it = L[+x]; if (!it) return bpRender();
-      if (k === 'aswapk') { toast('Kept ' + it.name + '. It is still flagged on the board.'); t.arg.skip = (t.arg.skip || []).concat([it.bid + it.day + it.i]); }
-      else {
-        if (it.legacy) { const nx = loggableId(); if (!putJSON(it.can, 'bswap:B' + it.num, { to: it.alt, from: nx }, { what: 'swap' })) return; putJSON('swaps', 's' + Date.now().toString(36), { at: new Date().toISOString(), wid: nx, block: it.num, from: it.name, to: it.alt, scope: 'block', reason: 'ailment' }); toast('Swapped to ' + it.alt + ' for the rest of this block, from your next workout on.'); return bpRender(); }
-        const rec = blockRecs().find(z => z.id === it.bid); if (!rec) return;
-        if (it.live) { const nx = loggableId(); putJSON(it.name, 'bswap:B' + it.num, { to: it.alt, from: nx }, { what: 'swap' }); putJSON('swaps', 's' + Date.now().toString(36), { at: new Date().toISOString(), wid: nx, block: it.num, from: it.name, to: it.alt, scope: 'block', reason: 'ailment' }); toast('Swapped to ' + it.alt + ' from your next workout on.'); }
-        else { const b2 = clone(rec); b2.week[it.day].slots[it.i].name = it.alt; b2.updatedAt = new Date().toISOString(); bpPutBlock(b2); toast('Swapped to ' + it.alt + ' in the block up next.'); }
-      }
-      return bpRender();
-    }
   }
 }
 function ailFormSync(f) { const l = $('bpalab'), n = $('bpanote'), c = $('bpaact'); if (l) f.label = l.value; if (n) f.notes = n.value; if (c) f.status = c.checked ? 'active' : 'cleared'; }

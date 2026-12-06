@@ -407,6 +407,10 @@ button.bpcard span{display:block}.bpcard .bpgo{color:var(--acc);font-weight:600;
 .bpslots{list-style:none;padding:0;margin:0}.bpslot{display:flex;gap:8px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
 .bpsm{flex:1;min-width:0}.bpsn,.bpsd,.bpchoose{display:block;width:100%;text-align:left;background:none;border:0;color:var(--txt);padding:2px 0;font:inherit}.bpsd{color:var(--mut);font-size:15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.bpchoose{color:var(--blue);font-weight:600;min-height:40px}
 .bpsa{display:flex;gap:4px}.bpsa button{min-width:38px;min-height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:18px}.bpsa button:disabled{opacity:.3}
+.bpsh{display:flex;align-items:flex-start;gap:6px;flex:1;min-width:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.bpslot .grip{width:34px;min-width:34px;min-height:44px;font-size:22px;flex:0 0 auto;align-self:stretch}
+.bpslot.dragging{position:relative;z-index:15;opacity:.96;box-shadow:0 14px 34px rgba(0,0,0,.6),0 0 0 3px var(--acc);transition:none!important}
+body.dragmode #bpb{overscroll-behavior:none}
 .bptop{display:flex;align-items:flex-start;gap:8px}.bptop span{flex:1}.bpmenu{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;min-width:44px;min-height:44px;font-size:22px}
 .bpcreate{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}.bpdays{margin:8px 0}.bpstep{margin-bottom:6px}
 .bpprio{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}.bpprio>span{min-width:90px}
@@ -612,8 +616,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=168"></script>
-<script src="exlist.js?v=168"></script>
-<script src="app.js?v=168"></script>
+<script src="parse.js?v=169"></script>
+<script src="exlist.js?v=169"></script>
+<script src="app.js?v=169"></script>
 </body>
 </html>
