@@ -389,6 +389,32 @@ details.cn:not([open])>summary{margin-bottom:-2px}
 .wblock .wbrow .ico{background:none;border:0;color:#fff4d6;min-width:32px;min-height:32px;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;padding:0;text-decoration:none;margin:0}
 .wblock .wbrow .ico svg{width:19px;height:19px}
 .wblock .wbrow .ico-slot{width:32px;min-width:32px;height:32px}
+
+/* v168: training block planner (full-screen window, under the exercise picker and dialogs) */
+#bpw{position:fixed;inset:0;z-index:121;background:var(--bg);display:none;flex-direction:column}#bpw.open{display:flex}
+#bpw .bphd{display:flex;align-items:center;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;border-bottom:1px solid var(--line)}
+#bpw .bphd h3{flex:1;margin:0;font-size:19px}#bpw .bphd button{background:none;border:0;color:var(--txt);font-size:26px;min-width:44px;min-height:44px}
+#bpb{flex:1 1 auto;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 14px calc(24px + env(safe-area-inset-bottom))}
+.bpcard{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0 0;color:inherit;font:inherit}
+button.bpcard span{display:block}.bpcard .bpgo{color:var(--acc);font-weight:600;margin-top:4px}.bpact{border-color:var(--acc)}.bpdraft{border-style:dashed}.bpdone{border-color:var(--blue)}
+.bpname{display:block;font-size:18px;overflow-wrap:anywhere;margin:0}.bprow{display:flex;gap:8px;flex-wrap:wrap}.bprow .btn{flex:1 1 140px}
+.bpm{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;color:inherit;font:inherit;min-height:64px}.bpm b{display:block;font-size:18px}.bpm:disabled{opacity:.5}
+.bpnote{margin:10px 0 0}.bpwl{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;margin-top:10px}
+.bpwlt{flex:1;text-align:center}.bpwlt b,.bpwlt span{display:block}.bpst{min-width:52px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:26px}
+.bptabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0 4px;padding-bottom:4px}.bptabs button{flex:0 0 auto;min-width:56px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px}
+.bptabs button small{display:block;font-size:12px;color:var(--mut)}.bptabs button.on{background:var(--acc);color:#06210f;border-color:var(--acc)}.bptabs button.on small{color:#06210f}
+.bpdt{display:block;width:100%;text-align:left;background:none;border:0;color:var(--txt);font-size:18px;font-weight:700;padding:8px 0}
+.bpslots{list-style:none;padding:0;margin:0}.bpslot{display:flex;gap:8px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
+.bpsm{flex:1;min-width:0}.bpsn,.bpsd,.bpchoose{display:block;width:100%;text-align:left;background:none;border:0;color:var(--txt);padding:2px 0;font:inherit}.bpsd{color:var(--mut);font-size:15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.bpchoose{color:var(--blue);font-weight:600;min-height:40px}
+.bpsa{display:flex;gap:4px}.bpsa button{min-width:38px;min-height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:18px}.bpsa button:disabled{opacity:.3}
+.bptop{display:flex;align-items:flex-start;gap:8px}.bptop span{flex:1}.bpmenu{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;min-width:44px;min-height:44px;font-size:22px}
+.bpcreate{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}.bpdays{margin:8px 0}.bpstep{margin-bottom:6px}
+.bpprio{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}.bpprio>span{min-width:90px}
+#bpw .seg{display:flex;gap:4px;flex-wrap:wrap}#bpw .seg button{flex:1 1 auto;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--txt);padding:0 10px;font-size:15px}#bpw .seg button.on{background:var(--acc);color:#06210f;border-color:var(--acc)}
+.bpchk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:16px}.bpchk input{width:22px;height:22px;flex:0 0 auto;margin-top:2px}
+.bplab{display:block;margin-top:12px}.bplab input,.bplab textarea,#bptq{display:block;width:100%;margin-top:6px;background:var(--card2);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:10px;font:inherit}
+.bppast{margin-top:14px}.bppast summary{min-height:44px;line-height:44px;font-weight:700;color:var(--mut)}.bpurl{overflow-wrap:anywhere}.bpwk{margin:6px 0 0;padding-left:20px}.bpseg{margin:4px 0 8px}
+.bpmoves{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 10px}
 </style>
 </head>
 <body>
@@ -423,7 +449,7 @@ details.cn:not([open])>summary{margin-bottom:-2px}
   <div class="row">
     <h1>Coach<span class="badge" id="pending"></span><span class="badge" id="offline">offline</span></h1>
     <select id="prof" aria-label="Profile"><option value="jack">Jack</option><option value="jacky">Jacky</option><option value="__edit">Edit profiles...</option></select>
-    <button id="cal" class="hbtn" aria-label="Meso calendar" title="Meso calendar"><svg class="calic" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 9.5h18" stroke="currentColor" stroke-width="1.8"/><rect x="3.9" y="5.4" width="16.2" height="4.1" rx="2" fill="var(--acc)"/><path d="M8 2.8v3.4M16 2.8v3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><text id="calday" x="12" y="18.6" text-anchor="middle" font-size="9" font-weight="800" fill="currentColor" font-family="system-ui,sans-serif"></text></svg></button>
+    <button id="cal" class="hbtn" aria-label="Block calendar" title="Block calendar"><svg class="calic" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 9.5h18" stroke="currentColor" stroke-width="1.8"/><rect x="3.9" y="5.4" width="16.2" height="4.1" rx="2" fill="var(--acc)"/><path d="M8 2.8v3.4M16 2.8v3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><text id="calday" x="12" y="18.6" text-anchor="middle" font-size="9" font-weight="800" fill="currentColor" font-family="system-ui,sans-serif"></text></svg></button>
     <button id="wmenu" class="hbtn" aria-label="Workout menu" title="Workout menu">&#8942;</button>
     <button id="gear" aria-label="Settings">&#9881;</button>
   </div>
@@ -513,6 +539,7 @@ details.cn:not([open])>summary{margin-bottom:-2px}
 </div></div>
 <div id="chw"><div class="in"><button type="button" class="xc" id="chx" aria-label="Close">&times;</button><h3 id="chh"></h3><p id="cht" class="sub"></p><div id="chl"></div></div></div>
 <div id="tech"><div class="in"><button type="button" class="xc" id="tqclose" aria-label="Close">&times;</button><h3 id="tqh"></h3><div id="tqb"></div></div></div>
+<div id="bpw" role="dialog" aria-modal="true" aria-labelledby="bph"><div class="bphd"><button type="button" id="bpbk" aria-label="Back" hidden>&lsaquo;</button><h3 id="bph">Training blocks</h3><button type="button" id="bpx" aria-label="Close">&times;</button></div><div id="bpb"></div></div>
 <div id="repl"><div class="in"><button type="button" class="xc" id="rclose" aria-label="Close">&times;</button>
   <h3 id="rh"></h3>
   <label>Replace for</label>
@@ -526,8 +553,8 @@ details.cn:not([open])>summary{margin-bottom:-2px}
   <div id="rgo"><button type="button" class="btn" id="rgob">Add</button></div>
   <button class="btn sec" id="rundo" style="display:none">Go back</button>
 </div></div>
-<div id="calw"><div class="in"><button type="button" class="xc" id="calclose" aria-label="Close">&times;</button><h3>Meso calendar</h3><div id="calnow" class="calnow"></div><div id="calb"></div></div></div>
-<div id="delw" role="dialog" aria-modal="true"><div class="in"><button type="button" id="delx" aria-label="Close">&times;</button><h3 id="delh"></h3><p id="delt">Are you sure? This will delete it from the entire rest of the meso. If you just want to delete it from this workout, just skip it.</p><button type="button" class="btn" id="dely">Delete</button><button type="button" class="btn sec" id="deln">Cancel</button></div></div>
+<div id="calw"><div class="in"><button type="button" class="xc" id="calclose" aria-label="Close">&times;</button><h3>Block calendar</h3><div id="calnow" class="calnow"></div><div id="calb"></div></div></div>
+<div id="delw" role="dialog" aria-modal="true"><div class="in"><button type="button" id="delx" aria-label="Close">&times;</button><h3 id="delh"></h3><p id="delt">Are you sure? This will delete it from the entire rest of the block. If you just want to delete it from this workout, just skip it.</p><button type="button" class="btn" id="dely">Delete</button><button type="button" class="btn sec" id="deln">Cancel</button></div></div>
 <div id="redow" role="dialog" aria-modal="true"><div class="in"><button type="button" id="redox" aria-label="Close">&times;</button><h3 id="redoh"></h3><p id="redot"></p><button type="button" class="btn" id="redoy">Redo</button><button type="button" class="btn sec" id="redon">Cancel</button></div></div>
 <div id="askw" role="dialog" aria-modal="true"><div class="in"><button type="button" id="askx" aria-label="Close">&times;</button><h3 id="askh"></h3><p id="askt"></p><textarea id="aski" rows="3" hidden></textarea><button type="button" class="btn" id="asky">OK</button><button type="button" class="btn sec" id="askn">Cancel</button></div></div>
 <div id="wmw"><div class="in"><button type="button" class="xc" id="wmclose" aria-label="Close">&times;</button><h3 id="wmh"></h3><div id="wml"></div></div></div>
@@ -585,8 +612,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=167"></script>
-<script src="exlist.js?v=167"></script>
-<script src="app.js?v=167"></script>
+<script src="parse.js?v=168"></script>
+<script src="exlist.js?v=168"></script>
+<script src="app.js?v=168"></script>
 </body>
 </html>

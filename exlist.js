@@ -169,7 +169,7 @@ root.CoachExList = L.map(a => ({ video: V[a[0]] || '', name: a[0], muscles: a[1]
 // Filter metadata (RP style): one muscle group and one equipment label per exercise.
 const MG = { chest: 'Chest', 'upper chest': 'Chest', back: 'Back', lats: 'Back', 'lower back': 'Back', 'upper back': 'Back', triceps: 'Triceps', biceps: 'Biceps', shoulders: 'Shoulders', delts: 'Shoulders', 'rear delts': 'Shoulders', 'side delts': 'Shoulders', 'front delts': 'Shoulders', quads: 'Quads', glutes: 'Glutes', adductors: 'Glutes', hamstrings: 'Hamstrings', calves: 'Calves', traps: 'Traps', forearms: 'Forearms', abs: 'Abs', core: 'Abs', neck: 'Traps', serratus: 'Back', tibialis: 'Calves', shins: 'Calves' };
 root.CoachMG = ['Chest', 'Back', 'Triceps', 'Biceps', 'Shoulders', 'Quads', 'Glutes', 'Hamstrings', 'Calves', 'Traps', 'Forearms', 'Abs'];
-root.CoachEQ = ['Barbell', 'Hex bar', 'Bodyweight loadable', 'Bodyweight', 'Cable', 'Dumbbell', 'Machine', 'Machine assistance', 'Smith machine', 'Band/other'];
+root.CoachEQ = ['Barbell', 'Hex bar', 'Bodyweight loadable', 'Bodyweight', 'Cable', 'Dumbbell', 'Machine', 'Plate-loaded machine', 'Machine assistance', 'Smith machine', 'Band/other'];
 root.CoachMGColor = { Chest: '#e57373', Back: '#64b5f6', Triceps: '#ba68c8', Biceps: '#4db6ac', Shoulders: '#ffb74d', Quads: '#81c784', Glutes: '#f06292', Hamstrings: '#a1887f', Calves: '#90a4ae', Traps: '#7986cb', Forearms: '#dce775', Abs: '#ffd54f' };
 root.CoachGroupOf = c => { const r = String((c && c.rest_muscle) || '').toLowerCase().trim(); if (MG[r]) return MG[r]; const m = String((c && c.muscles) || '').toLowerCase().split(/[,(]/)[0].trim(); for (const k of Object.keys(MG).sort((a, b) => b.length - a.length)) if (m.includes(k)) return MG[k]; return ''; };
 // Every group a row works, from its muscles text (primary first). Used by the weekly sets body map.
@@ -241,7 +241,7 @@ root.CoachEquipType = c => {
   if (t === 'machine') return /smith/.test(n) ? 'smith' : /assist/.test(n) ? 'machine_assisted' : ET_PLATE.test(n) ? 'machine_plate' : 'machine';
   if (t === 'bodyweight') return ET_LOADABLE.test(n) ? 'bodyweight_loadable' : 'bodyweight';
   return t; };
-const ET_LABEL = { barbell: 'Barbell', ez: 'Barbell', hexbar: 'Hex bar', smith: 'Smith machine', dumbbell: 'Dumbbell', cable: 'Cable', machine: 'Machine', machine_plate: 'Machine',
+const ET_LABEL = { barbell: 'Barbell', ez: 'Barbell', hexbar: 'Hex bar', smith: 'Smith machine', dumbbell: 'Dumbbell', cable: 'Cable', machine: 'Machine', machine_plate: 'Plate-loaded machine',
   machine_assisted: 'Machine assistance', bodyweight: 'Bodyweight', bodyweight_loadable: 'Bodyweight loadable', band: 'Band/other', other: 'Band/other' };
 root.CoachEquipLabel = t => ET_LABEL[t] || 'Band/other';
 root.CoachEquipOf = c => root.CoachEquipLabel(root.CoachEquipType(c)); // filter label, derived from the one type
