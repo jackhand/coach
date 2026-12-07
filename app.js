@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 169; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v169: remove mid-block ailment one-tap swap (Jack rejected Q6); board uses the shared hold-and-drag; auto-name is Block starting <Sunday>; End block and resize work on in-progress blocks, including Coach-made ones.
+const APP_VERSION = 170; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v170: split the workout menu into Training blocks and Workout; Modify current block on the calendar; simplify Block progress (compact header, fewer actions, running-block length can shrink to the week under way).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -2475,32 +2475,47 @@ function openCal() { if (!S) return;
   const nx = loggableId(), ws = wStatus()[viewId];
   const after = nextAfterId();
   $('calnow').innerHTML = 'Viewing ' + esc(wLabel(viewId)) + (ws ? ' (' + ws.state + ')' : '') + (doToday() && doToday().id === viewId && after ? '<small>Next after this: ' + esc(wLabel(after)) + '</small>' : nx && nx !== viewId ? '<small>Next up: ' + esc(wLabel(nx)) + '</small>' : '');
-  $('calb').innerHTML = mesoGrid() + '<div class="s2" style="text-align:center;margin-top:8px">Tap a workout to open it. Future workouts open once every earlier day is finished or skipped.</div><button type="button" class="btn sec" id="calblk">Training blocks</button>'; $('calw').classList.add('open'); pushLayer('cal', () => $('calw').classList.remove('open')); }
+  const act = activeSpan();
+  $('calb').innerHTML = mesoGrid() + '<div class="s2" style="text-align:center;margin-top:8px">Tap a workout to open it. Future workouts open once every earlier day is finished or skipped.</div><div class="calacts">' +
+    '<button type="button" class="btn sec" id="calmod"' + (act ? '' : ' disabled') + '>Modify current block' + (act ? '' : '<small>No active block to modify.</small>') + '</button>' +
+    '<button type="button" class="btn sec" id="calblk">Training blocks</button></div>';
+  $('calw').classList.add('open'); pushLayer('cal', () => $('calw').classList.remove('open')); }
 const closeCal = () => { $('calw').classList.remove('open'); popLayer('cal'); };
 $('cal').onclick = openCal;
-$('calb').addEventListener('click', e => { if (e.target.closest('#calblk')) { closeCal(); setTimeout(openBlocks, 60); } }); // v168
-// Header ⋮ workout menu (RP style). Items: [id, label, enabled?, action]. Add future items here.
+$('calb').addEventListener('click', e => {
+  const mod = e.target.closest('#calmod'), blk = e.target.closest('#calblk');
+  if (mod && !mod.disabled) { closeCal(); setTimeout(openCurrentProgress, 60); }
+  else if (blk) { closeCal(); setTimeout(openBlocks, 60); }
+});
+// Header ⋮ workout menu: two headed sections (Training blocks, then Workout), RP Hypertrophy style.
 function wmItems() {
   const ws = wStatus()[viewId], next = viewId === loggableId() || (testOn() && !ws);
   const del = canDeleteDay();
+  const act = activeSpan();
   const items = [
+    { head: 'Training blocks' },
+    { id: 'modblock', label: 'Modify current block', on: !!S && !!act, why: 'No active block to modify.', run: openCurrentProgress },
+    { id: 'newblock', label: 'Create a new training block', on: !!S, why: '', run: openCreateBlock },
+    { head: 'Workout' },
     { id: 'skip', label: 'Skip workout', on: !!S && next && !ws, why: ws ? 'Already ' + ws.state : 'Only the next workout (' + wLabel(loggableId()) + ') can be skipped', run: skipWorkout },
     { id: 'delday', label: 'Delete this workout', on: !!S && del.on, why: del.why, run: deleteWorkout },
     { id: 'gym', label: 'Modify gym (current: ' + (S ? viewGymName() : '') + ')', on: !!S, why: '', run: openGymPick },
     { id: 'prog', label: 'Progress: weekly sets', on: !!S, why: '', run: openProg },
     { id: 'wblock', label: wblockOn() ? 'Delete warm-up block' : 'Add warm-up block', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: wblockOn() ? deleteWblock : addWblock },
     { id: 'add', label: 'Add exercise', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: openAdd },
-    { id: 'blocks', label: 'Training blocks', on: !!S, why: '', run: openBlocks },
     { id: 'ail', label: 'Something is bothering me', on: !!S, why: '', run: openAilments }
   ];
-  if (canUndoDoToday()) items.unshift({ id: 'undotoday', label: 'Undo: do this workout today', on: true, why: '', run: undoDoToday });
-  else if (canDoToday()) items.unshift({ id: 'dotoday', label: 'Do this workout today', on: true, why: '', run: confirmDoToday });
+  const w0 = items.findIndex(it => it.head === 'Workout');
+  if (canUndoDoToday()) items.splice(w0 + 1, 0, { id: 'undotoday', label: 'Undo: do this workout today', on: true, why: '', run: undoDoToday });
+  else if (canDoToday()) items.splice(w0 + 1, 0, { id: 'dotoday', label: 'Do this workout today', on: true, why: '', run: confirmDoToday });
   return items;
 }
 function openWm() {
   if (!S) return;
   $('wmh').textContent = wLabel(viewId);
-  $('wml').innerHTML = wmItems().map((it, i) => '<button class="btn sec wmi" data-wi="' + i + '"' + (it.on ? '' : ' disabled') + '>' + esc(it.label) + (it.on ? '' : '<small>' + esc(it.why) + '</small>') + '</button>').join('');
+  $('wml').innerHTML = wmItems().map((it, i) => it.head
+    ? '<div class="hm wmsec">' + esc(it.head) + '</div>'
+    : '<button class="btn sec wmi" data-wi="' + i + '"' + (it.on ? '' : ' disabled') + '>' + esc(it.label) + (it.on ? '' : '<small>' + esc(it.why) + '</small>') + '</button>').join('');
   $('wmw').classList.add('open'); pushLayer('wm', () => $('wmw').classList.remove('open'));
 }
 // ---------- Progress: weekly sets body map (volume only) ----------
@@ -2675,7 +2690,7 @@ $('wmw').addEventListener('click', e => {
   if (e.target.id === 'wmw') return closeWm();
   const d = e.target.closest('[data-del]'); if (d) { const ex = cardsFor()[+d.dataset.del]; closeWm(); if (ex) setTimeout(() => removeEx(ex), 60); return; }
   const b = e.target.closest('[data-wi]'); if (!b || b.disabled) return;
-  const it = wmItems()[+b.dataset.wi]; closeWm(); if (it && it.on) setTimeout(it.run, 60);
+  const it = wmItems()[+b.dataset.wi]; closeWm(); if (it && it.on && it.run) setTimeout(it.run, 60);
 });
 function calDay() { const d = String(new Date().getDate()), e = $('calday'); if (e && e.textContent !== d) e.textContent = d; }
 calDay(); setInterval(calDay, 30000); document.addEventListener('visibilitychange', calDay); window.addEventListener('focus', calDay); $('calclose').onclick = closeCal;
@@ -3600,6 +3615,9 @@ const ymd = d => d.toISOString().slice(0, 10);
 const addDays = (iso, n) => { const t = new Date(iso + 'T12:00:00'); t.setDate(t.getDate() + n); return ymd(t); };
 const slashD = iso => String(iso || '').replace(/-/g, '/');
 function curSpan() { const nx = loggableId(), p = wParse(nx); return p ? spanOf(p.w) : spans()[spans().length - 1]; }
+function activeSpan() { const s = curSpan(); return s && spanInfo(s).started && !spanInfo(s).ended && !spanInfo(s).complete ? s : null; }
+function openCurrentProgress() { const s = activeSpan(); if (!s) return toast('No active block to modify.'); bpOpen('prog', { w0: s.w0 }); }
+function openCreateBlock() { bpOpen('hub', {}); }
 function spanDates(s, info) {
   info = info || spanInfo(s); const sd = sessDates();
   const ds = info.L.map(x => sd[x.id]).filter(Boolean).sort();
@@ -3791,9 +3809,9 @@ const bpBtn = (act, label, cls, extra) => '<button type="button" class="btn ' + 
 const bpNote = t => '<p class="s2 bpnote">' + t + '</p>';
 function wlcHTML(n, opt) {
   opt = opt || {}; const lng = n > 6;
-  return '<div class="bpwl" role="group" aria-label="Block length"><button type="button" class="bpst" data-bp="wl:-1" aria-label="One fewer training week">&minus;</button>' +
-    '<div class="bpwlt" aria-live="polite"><b>' + n + ' training weeks + 1 deload week</b><span class="s2">' + (lng ? 'Longer than usual (usual is 4 to 6)' : 'Usual range (4 to 6)') + ' · ' + (n + 1) + ' weeks in all</span></div>' +
-    '<button type="button" class="bpst" data-bp="wl:1" aria-label="One more training week">+</button></div>' + (opt.note ? bpNote(opt.note) : '');
+  return '<div class="bpwl" role="group" aria-label="Block length"><button type="button" class="bpst" data-bp="wl:-1" aria-label="One fewer training week"' + (opt.minusOff ? ' disabled' : '') + '>&minus;</button>' +
+    '<div class="bpwlt" aria-live="polite"><b>' + n + ' training week' + (n===1?'':'s') + ' + 1 deload week</b><span class="s2">' + (lng ? 'Longer than usual (usual is 4 to 6)' : 'Usual range (4 to 6)') + ' · ' + (n + 1) + ' weeks in all</span></div>' +
+    '<button type="button" class="bpst" data-bp="wl:1" aria-label="One more training week"' + (opt.plusOff ? ' disabled' : '') + '>+</button></div>' + (opt.note ? bpNote(opt.note) : '');
 }
 function startTxt(ns) { ns = ns || nextSlot(); if (ns.now) return 'This block starts with your next workout (Week ' + ns.startWeek + ').'; return 'This block starts after your current block ends, at Week ' + ns.startWeek + '. Your current block does not change.'; }
 // ----- Screens -----
@@ -3932,29 +3950,40 @@ function boardScreen() {
   return { title: d.editId ? 'Up next: block board' : 'Block board', html: h };
 }
 // ----- Progress -----
+function progHead(s) {
+  const m = blockMeta(s), info = m.info, nx = loggableId(), np = wParse(nx);
+  const here = np && np.w >= s.w0 && np.w < s.w0 + s.len;
+  const tw = s.tw || (s.dl ? Math.max(1, s.dl - 1) : s.len);
+  const nd = trainDaysFor(s.w0).length, days = nd + (nd === 1 ? ' day' : ' days');
+  let mid;
+  if (here) {
+    const k = np.w - s.w0 + 1;
+    mid = (s.dl && k === s.dl) ? 'This is the deload week (week ' + k + ')' : ('Week ' + k + ' of ' + tw + (s.dl ? ' · Deload week ' + s.dl : ''));
+  } else if (info.complete) mid = 'Finished';
+  else if (info.ended) mid = 'Ended early';
+  else mid = 'Planned. Starts at Week ' + s.w0 + (s.dl ? ' · Deload week ' + s.dl : '');
+  return m.name + ' · ' + mid + ' · ' + days;
+}
+function reachedTrainWeek(s) {
+  const info = spanInfo(s), nx = wParse(loggableId());
+  const inBlock = nx && nx.w >= s.w0 && nx.w < s.w0 + s.len;
+  const r = Math.max(0,
+    ...info.L.filter(x => x.st && !(s.dl && x.w - s.w0 + 1 === s.dl)).map(x => x.w - s.w0 + 1),
+    inBlock && !isDeload(nx.w) ? nx.w - s.w0 + 1 : 0);
+  return Math.max(1, r);
+}
 function progScreen(a) {
-  const s = spans().find(x => x.w0 === a.w0) || spanOf(a.w0), m = blockMeta(s), info = m.info, st = wStatus(), sd = sessDates();
+  const s = spans().find(x => x.w0 === a.w0) || spanOf(a.w0), info = spanInfo(s);
   const nx = loggableId(), np = wParse(nx), here = np && np.w >= s.w0 && np.w < s.w0 + s.len;
-  const trn = info.L.filter(x => !(s.dl && x.w - s.w0 + 1 === s.dl)), dl = info.L.filter(x => s.dl && x.w - s.w0 + 1 === s.dl);
-  const cnt = L => { const lg = L.filter(x => x.st && x.st.state === 'done').length, sk = L.filter(x => x.st && x.st.state === 'skipped').length; return { lg, sk, left: L.length - lg - sk, n: L.length }; };
-  const ct = cnt(trn), cd = cnt(dl);
-  let h = '<h4 class="bpname">' + esc(m.name) + '</h4><p><b>' + esc(here ? weekLine(s) : info.complete ? 'Finished.' : info.ended ? 'Ended early' + (s.b.discarded ? ' and discarded.' : '.') : 'Planned. Starts at Week ' + s.w0 + '.') + '</b></p><div class="s2">' + esc(m.meta) + '</div>';
-  if (here) {
-    const wk = np.w, wl = info.L.filter(x => x.w === wk), cw = cnt(wl);
-    h += '<div class="bpcard"><b>This week</b><div>' + cw.lg + ' of ' + cw.n + ' days logged' + (cw.sk ? ' · ' + cw.sk + ' skipped' : '') + '</div><ul class="bpwk">' + wl.map(x => { const dte = sd[x.id], mk = x.st && x.st.state === 'done' && dte && weekdayOf(dte) !== x.day; return '<li>' + DAYN(x.day) + ' · ' + (x.st ? (x.st.state === 'skipped' ? 'skipped' : mk ? 'logged ' + esc(fmtDay(dte)) + ' (make-up)' : 'done') : x.id === nx ? '<b>next up</b>' : 'not done yet') + '</li>'; }).join('') + '</ul></div>';
-  }
-  h += '<div class="bpcard"><b>Block</b><div>' + ct.lg + ' of ' + ct.n + ' training days logged' + (ct.sk ? ' · ' + ct.sk + ' skipped' : '') + ' · ' + ct.left + ' left</div>' + (dl.length ? '<div>Deload: ' + cd.lg + ' of ' + cd.n + ' days logged' + (cd.sk ? ' · ' + cd.sk + ' skipped' : '') + '</div>' : '') + '</div>';
-  if (here) {
-    if (!info.started) h += bpNote('This block has just started. First up: ' + esc(wLabel(nx)) + '.');
-    h += bpBtn('cont', 'Continue: ' + esc(wLabel(nx) + sessionTitle(nx))) + bpBtn('skipday', 'Skip ' + esc(wLabel(nx)), 'sec');
-    h += bpBtn('cal', 'Open the block calendar', 'sec');
-  }
+  const dl = info.L.filter(x => s.dl && x.w - s.w0 + 1 === s.dl);
+  let h = '<p class="bpstat">' + esc(progHead(s)) + '</p>';
+  if ((here || info.started) && !info.ended && !info.complete) h += bpBtn('end:' + s.w0, 'End block', 'sec');
   if (info.started || here) h += bpBtn('savetpl:' + s.w0, 'Save a week as a template', 'sec');
   if ((here || info.started) && !info.ended && !info.complete) {
     const curW = here ? np.w - s.w0 + 1 : 0, inDl = s.dl && curW === s.dl, dlStarted = dl.some(x => x.st);
-    h += '<div class="hm">Block length</div>' + wlcHTML(s.tw, { note: 'Changes the planned length. The deload stays last. Weeks already completed or under way stay. Later blocks move with the new length.' });
+    const minTw = reachedTrainWeek(s);
+    h += '<div class="hm">Block length</div>' + wlcHTML(s.tw, { minusOff: s.tw <= minTw });
     if (inDl && !dlStarted) h += bpBtn('skipdl', 'Skip the deload and keep training', 'sec');
-    h += bpBtn('end:' + s.w0, 'End block', 'sec');
   }
   return { title: 'Block progress', html: h };
 }
@@ -4070,19 +4099,16 @@ function shiftLaterBlocks(oldEnd, newEnd) { // later planner blocks move so they
 function progLen(w0, dir) {
   let s = spans().find(x => x.w0 === w0); if (!s) return;
   if (!adoptSpan(s)) return; s = spans().find(x => x.w0 === w0); if (!s || !s.b) return;
-  const oldEnd = s.w0 + s.len - 1, b = clone(s.b), n = (+b.trainingWeeks || 6) + dir, info = spanInfo(s);
-  if (n > BP_MAX) return toast(BP_MAXMSG); if (n < BP_MIN) return toast(BP_MINMSG);
-  const nx = wParse(loggableId());
-  const inBlock = nx && nx.w >= s.w0 && nx.w < s.w0 + s.len;
-  const reached = Math.max(0,
-    ...info.L.filter(x => x.st && !(s.dl && x.w - s.w0 + 1 === s.dl)).map(x => x.w - s.w0 + 1),
-    inBlock && !isDeload(nx.w) ? nx.w - s.w0 + 1 : 0);
-  if (dir < 0 && n < reached) return toast('Week ' + reached + ' is already under way, so the block cannot be shorter than that.');
+  const oldEnd = s.w0 + s.len - 1, b = clone(s.b), n = (+b.trainingWeeks || 6) + dir;
+  if (n > BP_MAX) return toast(BP_MAXMSG);
+  const minTw = reachedTrainWeek(s);
+  if (dir < 0 && n < minTw) return; // minus is disabled at the week under way; no toast
+  if (n < 1) return;
   b.trainingWeeks = n; b.updatedAt = new Date().toISOString();
   if (!bpPutBlock(b)) return;
   shiftLaterBlocks(oldEnd, s.w0 + n); // n training weeks + 1 deload: last week is w0+n
   sig = ''; try { applyState(S, true); } catch (e) {}
-  bpRender(); toast(n + ' training weeks + 1 deload week.');
+  bpRender(); toast(n + ' training week' + (n===1?'':'s') + ' + 1 deload week.');
 }
 function bpPutBlock(b) { const ok = putJSON('blocks', b.id, b, { what: 'training block' }); spanMemo = null; blockDayMemo = {}; if (ok) { sig = ''; try { applyState(S, true); } catch (e) {} } return ok; }
 async function bpCreate() {

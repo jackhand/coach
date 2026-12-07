@@ -400,7 +400,7 @@ button.bpcard span{display:block}.bpcard .bpgo{color:var(--acc);font-weight:600;
 .bpname{display:block;font-size:18px;overflow-wrap:anywhere;margin:0}.bprow{display:flex;gap:8px;flex-wrap:wrap}.bprow .btn{flex:1 1 140px}
 .bpm{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;color:inherit;font:inherit;min-height:64px}.bpm b{display:block;font-size:18px}.bpm:disabled{opacity:.5}
 .bpnote{margin:10px 0 0}.bpwl{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;margin-top:10px}
-.bpwlt{flex:1;text-align:center}.bpwlt b,.bpwlt span{display:block}.bpst{min-width:52px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:26px}
+.bpwlt{flex:1;text-align:center}.bpwlt b,.bpwlt span{display:block}.bpst{min-width:52px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:26px}.bpst:disabled{opacity:.35}.bpstat{font-weight:700;margin:0 0 12px;line-height:1.35}.calacts{margin-top:4px}#wml .wmsec:first-child{margin-top:0}
 .bptabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0 4px;padding-bottom:4px}.bptabs button{flex:0 0 auto;min-width:56px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px}
 .bptabs button small{display:block;font-size:12px;color:var(--mut)}.bptabs button.on{background:var(--acc);color:#06210f;border-color:var(--acc)}.bptabs button.on small{color:#06210f}
 .bpdt{display:block;width:100%;text-align:left;background:none;border:0;color:var(--txt);font-size:18px;font-weight:700;padding:8px 0}
@@ -616,8 +616,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=169"></script>
-<script src="exlist.js?v=169"></script>
-<script src="app.js?v=169"></script>
+<script src="parse.js?v=170"></script>
+<script src="exlist.js?v=170"></script>
+<script src="app.js?v=170"></script>
 </body>
 </html>
