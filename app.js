@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 171; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v171: Past blocks on the Training blocks list starts expanded on each fresh open; it can still be collapsed by hand for the rest of that visit.
+const APP_VERSION = 172; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v172: remove the Training blocks list; calendar and leftover Training blocks entry points go to Create a training block; Past blocks lives under Based on a previous block; queue copy at the top of Create; Coach setup and the first planner screen use an X close, not a back arrow.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -2478,14 +2478,14 @@ function openCal() { if (!S) return;
   const act = activeSpan();
   $('calb').innerHTML = mesoGrid() + '<div class="s2" style="text-align:center;margin-top:8px">Tap a workout to open it. Future workouts open once every earlier day is finished or skipped.</div><div class="calacts">' +
     '<button type="button" class="btn sec" id="calmod"' + (act ? '' : ' disabled') + '>Modify current block' + (act ? '' : '<small>No active block to modify.</small>') + '</button>' +
-    '<button type="button" class="btn sec" id="calblk">Training blocks</button></div>';
+    '<button type="button" class="btn sec" id="calblk">Create a new training block</button></div>';
   $('calw').classList.add('open'); pushLayer('cal', () => $('calw').classList.remove('open')); }
 const closeCal = () => { $('calw').classList.remove('open'); popLayer('cal'); };
 $('cal').onclick = openCal;
 $('calb').addEventListener('click', e => {
   const mod = e.target.closest('#calmod'), blk = e.target.closest('#calblk');
   if (mod && !mod.disabled) { closeCal(); setTimeout(openCurrentProgress, 60); }
-  else if (blk) { closeCal(); setTimeout(openBlocks, 60); }
+  else if (blk) { closeCal(); setTimeout(openCreateBlock, 60); }
 });
 // Header ⋮ workout menu: two headed sections (Training blocks, then Workout), RP Hypertrophy style.
 function wmItems() {
@@ -2862,7 +2862,7 @@ function hideSettings(fromPop) { if (S) { $('settings').style.display = 'none'; 
 function showSettings(msg) {
   if (S) pushLayer('settings', () => hideSettings(true));
   $('app').style.display = 'none'; $('settings').style.display = 'block'; $('timer').style.display = 'none';
-  $('su').value = U; $('sk').value = K; $('stest').checked = testOn(); $('smsg').textContent = msg || ''; profListRender();
+  $('su').value = U; $('sk').value = K; $('stest').checked = testOn(); $('smsg').textContent = msg || ''; $('sclose').hidden = !S; profListRender();
   $('stripbox').style.display = S ? 'block' : 'none'; if (S) gymsRender(); $('sphasebox').style.display = S ? 'block' : 'none'; if (S) phaseRender();
   $('sbw').value = S ? (bodyweight() || '') : ''; $('sbws').textContent = S ? bwSrcText() + '. A newer MyFitnessPal weigh-in replaces an edit only if it is dated after the edit.' : '';
 }
@@ -2890,7 +2890,7 @@ $('ssave').onclick = async () => {
   }
   catch (e) { $('smsg').textContent = 'Could not reach it: ' + e.message; }
 };
-$('scancel').onclick = () => hideSettings();
+$('sclose').onclick = () => hideSettings();
 // Gyms list (Settings): tap a gym to edit its name and icon or delete it; Create adds one.
 let gEdit = null, gIcon = '';
 function gymsRender() {
@@ -3616,8 +3616,8 @@ const addDays = (iso, n) => { const t = new Date(iso + 'T12:00:00'); t.setDate(t
 const slashD = iso => String(iso || '').replace(/-/g, '/');
 function curSpan() { const nx = loggableId(), p = wParse(nx); return p ? spanOf(p.w) : spans()[spans().length - 1]; }
 function activeSpan() { const s = curSpan(); return s && spanInfo(s).started && !spanInfo(s).ended && !spanInfo(s).complete ? s : null; }
-function openCurrentProgress() { const s = activeSpan(); if (!s) return toast('No active block to modify.'); bpOpen('prog', { w0: s.w0 }); }
-function openCreateBlock() { bpOpen('hub', {}); }
+function openCurrentProgress() { const s = activeSpan(); if (!s) return toast('No active block to modify.'); bpStack = []; bpOpen('prog', { w0: s.w0 }); }
+function openCreateBlock() { bpStack = []; bpOpen('hub', {}); }
 function spanDates(s, info) {
   info = info || spanInfo(s); const sd = sessDates();
   const ds = info.L.map(x => sd[x.id]).filter(Boolean).sort();
@@ -3779,7 +3779,7 @@ function buildWeekFromWizard(d) {
   d.ailmentIdsAtCreate = ailActive().map(a => a.id);
 }
 // ----- Window, navigation (each screen owns one back-button entry) -----
-let bpStack = [], bpDay = null, bpTplF = { src: 'all', days: 0, q: '' }, bpWiz = null, bpSrc = null, bpAutoT = 0, bpPastOpen = true;
+let bpStack = [], bpDay = null, bpTplF = { src: 'all', days: 0, q: '' }, bpWiz = null, bpSrc = null, bpAutoT = 0;
 function bpOpen(scr, arg) {
   if (!S) return;
   $('bpw').classList.add('open');
@@ -3796,15 +3796,14 @@ function bpCloseAll(then) { // closes the planner window at once; then() runs af
   bpStack = []; bpHide();
   bpAfterPops(() => { if (n) { ignorePop++; history.go(-n); } if (then) bpAfterPops(then); });
 }
-function bpTop() { return bpStack[bpStack.length - 1] || { scr: 'list', arg: {} }; }
+function bpTop() { return bpStack[bpStack.length - 1] || { scr: 'hub', arg: {} }; }
 function bpRender() {
   const t = bpTop(); let h = '', title = '';
   try {
-    const R = BP_SCREENS[t.scr] || BP_SCREENS.list; const o = R(t.arg); title = o.title; h = o.html;
-  } catch (e) { console.warn('planner', e); title = 'Training blocks'; h = '<div class="empty">Something went wrong here: ' + esc(e.message || e) + '</div>'; }
+    const R = BP_SCREENS[t.scr] || BP_SCREENS.hub; const o = R(t.arg); title = o.title; h = o.html;
+  } catch (e) { console.warn('planner', e); title = 'Create a training block'; h = '<div class="empty">Something went wrong here: ' + esc(e.message || e) + '</div>'; }
   $('bph').textContent = title; $('bpb').innerHTML = h; $('bpbk').hidden = bpStack.length < 2;
   if (t.scr === 'board') enableBoardDrag();
-  if (t.scr === 'list') { const d = $('bpb').querySelector('details.bppast'); if (d) d.addEventListener('toggle', () => { bpPastOpen = d.open; }); }
 }
 const bpBtn = (act, label, cls, extra) => '<button type="button" class="btn ' + (cls || '') + '" data-bp="' + act + '"' + (extra || '') + '>' + label + '</button>';
 const bpNote = t => '<p class="s2 bpnote">' + t + '</p>';
@@ -3814,36 +3813,41 @@ function wlcHTML(n, opt) {
     '<div class="bpwlt" aria-live="polite"><b>' + n + ' training week' + (n===1?'':'s') + ' + 1 deload week</b><span class="s2">' + (lng ? 'Longer than usual (usual is 4 to 6)' : 'Usual range (4 to 6)') + ' · ' + (n + 1) + ' weeks in all</span></div>' +
     '<button type="button" class="bpst" data-bp="wl:1" aria-label="One more training week"' + (opt.plusOff ? ' disabled' : '') + '>+</button></div>' + (opt.note ? bpNote(opt.note) : '');
 }
-function startTxt(ns) { ns = ns || nextSlot(); if (ns.now) return 'This block starts with your next workout (Week ' + ns.startWeek + ').'; return 'This block starts after your current block ends, at Week ' + ns.startWeek + '. Your current block does not change.'; }
+function startTxt(ns) { ns = ns || nextSlot(); if (ns.now) return 'This block starts with your next workout.'; return 'This block starts after your current block ends, at week ' + ns.startWeek + '.'; }
+function blockNameOf(s) { const m = namedSpans().find(x => x.s.w0 === s.w0); return (m && m.name) || blockMeta(s).name; }
+function pastBlocks() { // finished or ended early, not discarded
+  return spans().filter(s => { if (s.b && s.b.discarded) return false; const i = spanInfo(s); return i.complete || i.ended; }).reverse();
+}
+function queueHTML() {
+  const ns = nextSlot(), cur = curSpan(), ci = cur && spanInfo(cur);
+  const active = ci && ci.started && !ci.ended && !ci.complete;
+  if (!cur || !active) return '<p class="bpqueue">This block starts with your next workout.</p>';
+  const name = blockNameOf(cur), nx = loggableId(), p = wParse(nx);
+  const here = p && p.w >= cur.w0 && p.w < cur.w0 + cur.len;
+  const k = here ? p.w - cur.w0 + 1 : 1;
+  const weekBit = (cur.dl && k === cur.dl) ? ('the deload week of ' + name) : ('week ' + k + ' of ' + name);
+  let h = '<p class="bpqueue">You\'re in ' + esc(weekBit) + '. A new block will start after this one ends, at week ' + ns.startWeek + '. Want it sooner? <button type="button" class="bqlink" data-bp="end:' + cur.w0 + '">End the current block</button> first.</p>';
+  const pb = plannedBlock();
+  if (pb) {
+    const ps = spans().find(z => z.b && z.b.id === pb.id);
+    const pn = ps ? blockNameOf(ps) : 'a block';
+    h += '<p class="bpqueue">You already have ' + esc(pn) + ' lined up next, and a new one would replace it.</p>';
+  }
+  return h;
+}
 // ----- Screens -----
 const BP_SCREENS = {
-  list() {
-    const ms = namedSpans(), cur = curSpan(), d = bpDraft(), pb = plannedBlock();
-    const act = ms.find(m => cur && m.s.w0 === cur.w0 && m.info.started), next = pb ? ms.find(m => m.s.b && m.s.b.id === pb.id) : null;
-    const past = ms.filter(m => m !== act && m !== next && (m.info.complete || m.info.ended));
-    let h = bpBtn('hub', 'Create a training block');
-    if (d) h += '<div class="bpcard bpdraft"><b>Draft in progress</b><div class="s2">Unsaved. Deleted automatically on ' + esc(fmtDay(d.expiresAt)) + '.</div><div class="bprow">' + bpBtn('resume', 'Resume', '') + bpBtn('discard', 'Discard', 'sec') + '</div></div>';
-    if (act) h += '<div class="hm">Active block</div><button type="button" class="bpcard bpact" data-bp="prog:' + act.s.w0 + '"><b class="bpname">' + esc(act.name) + '</b><span class="s2">' + esc(weekLine(act.s)) + '</span><span class="s2">' + esc(act.meta) + '</span><span class="bpgo">Open block progress &rsaquo;</span></button>' +
-      (!act.info.ended && !act.info.complete ? bpBtn('end:' + act.s.w0, 'End block', 'sec') : '');
-    if (next) h += '<div class="hm">Up next</div><button type="button" class="bpcard" data-bp="editnext"><b class="bpname">' + esc(next.name) + '</b><span class="s2">Starts at Week ' + next.s.w0 + ', after your current block. Planned dates.</span><span class="s2">' + esc(next.meta) + '</span><span class="bpgo">View or change &rsaquo;</span></button>';
-    if (!act && !next && !d) h += bpNote(namedSpans().some(m => m.info.started) ? 'No active block. Until you create one, your workouts follow the program Coach set up.' : 'No blocks yet. Create one to get started.');
-    if (past.length) h += '<details class="bppast"' + (bpPastOpen ? ' open' : '') + '><summary>Past blocks (' + past.length + ')</summary>' + past.map(m => '<button type="button" class="bpcard" data-bp="prog:' + m.s.w0 + '"><b class="bpname">' + esc(m.name) + '</b><span class="s2">' + esc(m.meta) + (m.info.ended ? ' · ended early' : '') + '</span></button>').join('') + '</details>';
-    h += '<div class="bprow">' + bpBtn('tpl', 'Templates', 'sec') + bpBtn('ail', 'Ailments', 'sec') + '</div>';
-    return { title: 'Training blocks', html: h };
-  },
   hub(a) {
-    const d = bpDraft(), ns = nextSlot(), last = lastPastSpan(), srcs = pastSources();
-    let h = '';
+    const d = bpDraft(), last = lastPastSpan(), srcs = pastSources();
+    let h = queueHTML();
     if (a.auto) h += '<div class="bpcard bpdone"><b>Block complete. Nice work.</b><div class="s2">Pick how to set up your next block.</div></div>';
     if (d) h += '<div class="bpcard bpdraft"><b>You have a draft</b><div class="s2">Deleted automatically on ' + esc(fmtDay(d.expiresAt)) + '. Resume it or discard it before starting another.</div><div class="bprow">' + bpBtn('resume', 'Resume', '') + bpBtn('discard', 'Discard', 'sec') + '</div></div>';
     const row = (k, t, sub, on, why) => '<button type="button" class="bpm" data-bp="m:' + k + '"' + (on ? '' : ' disabled') + '><b>' + t + '</b><span class="s2">' + (on ? sub : why) + '</span></button>';
     h += row('tpl', '1. Pick a template', 'Start from a week you saved or a published program.', true) +
       row('scratch', '2. Build it yourself', 'Pick your days, then add exercises.', true) +
       row('wiz', '3. Block builder', 'Answer six quick questions. The app lays out the week.', true) +
-      row('prev', '4. Based on a previous block', 'Start from a block you liked and adjust it.', srcs.length > 0, 'Available once you have a block to copy.') +
+      row('prev', '4. Based on a previous block', 'Start from a block you liked and adjust it.', srcs.length > 0 || pastBlocks().length > 0, 'Available once you have a block to copy.') +
       row('repeat', '5. Repeat previous block', last ? 'Copy ' + esc(blockMeta(last).name) + ' as is.' : '', !!last, 'Available once a block is finished.');
-    h += bpNote(esc(startTxt(ns)));
-    h += '<div class="bprow">' + bpBtn('tpl', 'Browse templates', 'sec') + bpBtn('ail', 'Ailments', 'sec') + '</div>';
     return { title: 'Create a training block', html: h };
   },
   days(a) {
@@ -3855,8 +3859,14 @@ const BP_SCREENS = {
   },
   wiz(a) { return wizScreen(a); },
   prev() {
-    const srcs = pastSources(); const cur = curSpan();
-    let h = '<p>Pick the block to start from.</p>' + srcs.map(s => { const m = blockMeta(s); return '<button type="button" class="bpcard" data-bp="prevpick:' + s.w0 + '"><b class="bpname">' + esc(m.name) + '</b><span class="s2">' + esc(m.meta) + (cur && s.w0 === cur.w0 ? ' · current block' : '') + '</span></button>'; }).join('');
+    const cur = curSpan(), ci = cur && spanInfo(cur);
+    const showCur = ci && ci.started && !ci.complete && !ci.ended;
+    const past = pastBlocks();
+    const card = (sp, tag) => { const m = blockMeta(sp); return '<button type="button" class="bpcard" data-bp="prevpick:' + sp.w0 + '"><b class="bpname">' + esc(m.name) + '</b><span class="s2">' + esc(m.meta) + (tag ? ' · ' + tag : '') + '</span></button>'; };
+    let h = '<p>Pick the block to start from.</p>';
+    if (showCur) h += card(cur, 'current block');
+    if (past.length) h += '<div class="hm">Past blocks</div>' + past.map(sp => card(sp, sp.b && sp.b.endedAt && !spanInfo(sp).complete ? 'ended early' : '')).join('');
+    if (!showCur && !past.length) h += bpNote('No past blocks to copy yet.');
     return { title: 'Based on a previous block', html: h };
   },
   prevchoice(a) {
@@ -3921,7 +3931,7 @@ function enableBoardDrag() {
   const list = $('bpb').querySelector('.bpslots'); if (!list) return;
   enableDrag(list, { itemSel: '.bpslot', handleSel: '.bpsh', scroller: $('bpb'), collapse: false, ignoreSel: '.menu-btn, .bpsa', idOf: el => el.dataset.i, onSave: saveBoardOrder, onIdle: bpRender });
 }
-function bpHide() { bpPastOpen = true; $('bpw').classList.remove('open'); const main = $('main'); if (main) enableDrag(main); const wb = $('wblock'); if (wb) enableWbDrag(wb); }
+function bpHide() { $('bpw').classList.remove('open'); const main = $('main'); if (main) enableDrag(main); const wb = $('wblock'); if (wb) enableWbDrag(wb); }
 function boardScreen() {
   const d = bpDraft(); if (!d) return { title: 'Block board', html: bpNote('This draft is gone. Start again from Create a training block.') + bpBtn('hub', 'Create a training block') };
   if (!bpDay || !d.days.includes(bpDay)) bpDay = d.days[0] || null;
@@ -4119,20 +4129,20 @@ async function bpCreate() {
     const old = blockRecs().find(b => b.id === d.editId); if (!old) { toast('That planned block is gone.'); LS.removeItem(DK()); return bpCloseAll(); }
     const s = spans().find(x => x.b && x.b.id === old.id); if (s && spanInfo(s).started) return toast('That block has already started, so it cannot be changed here.');
     const b = Object.assign(clone(old), { days: d.days.slice(), week, trainingWeeks: d.trainingWeeks, priorities: d.priorities || old.priorities || null, equipTypes: d.equipTypes || old.equipTypes || null, updatedAt: new Date().toISOString() });
-    if (!bpPutBlock(b)) return; LS.removeItem(DK()); bpCloseAll(() => bpOpen('list')); return toast('Saved your changes to the block up next.');
+    if (!bpPutBlock(b)) return; LS.removeItem(DK()); bpCloseAll(); return toast('Saved your changes to the block up next.');
   }
   const ns = nextSlot();
   if (ns.replace) { const ok = await askBox({ title: 'Replace the block up next?', body: 'You already have a block planned to start at Week ' + ns.startWeek + '. The new one takes its place.', ok: 'Replace it' }); if (!ok) return; }
   const b = { id: bid('b'), startWeek: ns.startWeek, trainingWeeks: d.trainingWeeks, days: d.days.slice(), week, source: d.method, sourceRef: d.srcW0 || d.tplId || null, priorities: d.priorities || null, equipTypes: d.equipTypes || null, gender: d.gender || '', ailmentIdsAtCreate: ailActive().map(a => a.id), createdAt: new Date().toISOString() };
   if (ns.replace) putSetting('blocks', ns.replace.id, '');
   if (!bpPutBlock(b)) return;
-  LS.removeItem(DK()); bpCloseAll(() => bpOpen('list'));
+  LS.removeItem(DK()); bpCloseAll();
   toast(ns.now ? 'Block created. It starts with your next workout.' : 'Block created. It starts after your current block, at Week ' + ns.startWeek + '.', 8000);
 }
 async function bpEnd(w0) {
   let s = spans().find(x => x.w0 === w0); if (!s) return;
   const info = spanInfo(s);
-  if (!info.started) { if (s.b && (await askBox({ title: 'Delete this planned block?', body: 'It has not started, so nothing is logged in it.', ok: 'Delete it', danger: true }))) { putSetting('blocks', s.b.id, ''); spanMemo = null; sig = ''; applyState(S, true); bpCloseAll(() => bpOpen('list')); } return; }
+  if (!info.started) { if (s.b && (await askBox({ title: 'Delete this planned block?', body: 'It has not started, so nothing is logged in it.', ok: 'Delete it', danger: true }))) { putSetting('blocks', s.b.id, ''); spanMemo = null; sig = ''; applyState(S, true); bpCloseAll(); } return; }
   if (!adoptSpan(s)) return; s = spans().find(x => x.w0 === w0); if (!s || !s.b) return;
   const wk1 = info.L.filter(x => x.w === s.w0), wk1done = wk1.length && wk1.every(x => x.st);
   let keep = true;
@@ -4148,7 +4158,11 @@ async function bpEnd(w0) {
   shiftLaterBlocks(oldEnd, b.endWeek);
   sig = ''; try { applyState(S, true); } catch (e) {}
   const nx2 = loggableId(); if (nx2 && viewId !== nx2) { try { openWorkout(nx2); } catch (e) {} } // the cancelled days are gone; show the next real workout
-  bpCloseAll(() => { if (v === 'new') bpOpen('hub', {}); else bpOpen('list'); });
+  if (v !== 'new') {
+    // Keep the planner closed. bpMaybeAuto would otherwise reopen Create about 800ms later with a "Block complete" card, which is the wrong message after an early end.
+    try { clearTimeout(bpAutoT); const p2 = wParse(loggableId()); if (p2) sessionStorage.setItem('coach_bhub_' + P + '_' + spanOf(p2.w).w0, '1'); } catch (e) {}
+  }
+  bpCloseAll(() => { if (v === 'new') bpOpen('hub', {}); });
   toast(keep ? 'Block ended. Your logged sets are kept.' : 'Block discarded. Your logged sets stay in your history.');
 }
 function openBoardPicker(mode, i) {
@@ -4251,7 +4265,7 @@ async function bpClick(e) {
     case 'sdel': { const sl = slotsOf(d, bpDay); sl.splice(+x, 1); saveDraft(d); return bpRender(); }
     case 'autofill': return bpAutofill(false);
     case 'create': return bpCreate();
-    case 'delplanned': { const pb = blockRecs().find(z => z.id === d.editId); if (!pb) return; if (!(await askBox({ title: 'Delete the block up next?', body: 'It has not started. Your current block is not touched.', ok: 'Delete it', danger: true }))) return; putSetting('blocks', pb.id, ''); spanMemo = null; LS.removeItem(DK()); sig = ''; applyState(S, true); bpCloseAll(() => bpOpen('list')); return toast('Deleted the block up next.'); }
+    case 'delplanned': { const pb = blockRecs().find(z => z.id === d.editId); if (!pb) return; if (!(await askBox({ title: 'Delete the block up next?', body: 'It has not started. Your current block is not touched.', ok: 'Delete it', danger: true }))) return; putSetting('blocks', pb.id, ''); spanMemo = null; LS.removeItem(DK()); sig = ''; applyState(S, true); bpCloseAll(); return toast('Deleted the block up next.'); }
     case 'cont': { const nx = loggableId(); bpCloseAll(() => openWorkout(nx)); return; }
     case 'skipday': { const nx = loggableId(); bpCloseAll(() => { openWorkout(nx); skipWorkout(); }); return; }
     case 'cal': bpCloseAll(openCal); return;
@@ -4303,7 +4317,7 @@ function bpAfterFinish(id) {
   const s = spanOf(p.w), info = spanInfo(s); if (!info.complete) return;
   const nxt = spanOf(s.w0 + s.len);
   try { sessionStorage.setItem('coach_bhub_' + P + '_' + nxt.w0, '1'); } catch (e) {}
-  tipAfter = () => { if (nxt.b) { bpOpen('list'); toast('Block complete. Your next block is ready.'); } else bpOpen('hub', { auto: true }); };
+  tipAfter = () => { if (nxt.b) toast('Block complete. Your next block is ready.'); else bpOpen('hub', { auto: true }); };
 }
 function bpMaybeAuto() {
   try {
@@ -4314,7 +4328,7 @@ function bpMaybeAuto() {
     bpOpen('hub', { auto: true });
   } catch (e) { console.warn('auto hub', e); }
 }
-function openBlocks() { bpStack = []; bpOpen('list'); }
+function openBlocks() { openCreateBlock(); }
 function openAilments() { bpStack = []; bpOpen('ail'); }
 
 // ---------- Boot ----------

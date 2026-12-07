@@ -151,7 +151,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:8px 0 4px}
 #pending{background:#4a3a10;color:#ffd666} #offline{background:#3a1d20;color:#ffb3b5}
 .sets li.pend{border:1px dashed #ffd666}
 #gear{background:none;border:0;font-size:24px;min-width:44px;min-height:44px;color:var(--mut)}
-#settings{padding:24px 16px;display:none}
+#settings{position:relative;padding:24px 16px;display:none}#settings h1{padding-right:48px}#sclose{position:absolute;top:8px;right:10px;background:none;border:0;color:var(--mut);font-size:28px;line-height:1;padding:6px 10px;z-index:2}
 #timer.flash{animation:tflash .5s steps(1) infinite}
 @keyframes tflash{0%{background:#0b0e12}50%{background:#1f7a46}}
 #timer.flash .t{animation:tflasht .5s steps(1) infinite}
@@ -400,7 +400,7 @@ button.bpcard span{display:block}.bpcard .bpgo{color:var(--acc);font-weight:600;
 .bpname{display:block;font-size:18px;overflow-wrap:anywhere;margin:0}.bprow{display:flex;gap:8px;flex-wrap:wrap}.bprow .btn{flex:1 1 140px}
 .bpm{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;color:inherit;font:inherit;min-height:64px}.bpm b{display:block;font-size:18px}.bpm:disabled{opacity:.5}
 .bpnote{margin:10px 0 0}.bpwl{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;margin-top:10px}
-.bpwlt{flex:1;text-align:center}.bpwlt b,.bpwlt span{display:block}.bpst{min-width:52px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:26px}.bpst:disabled{opacity:.35}.bpstat{font-weight:700;margin:0 0 12px;line-height:1.35}.calacts{margin-top:4px}#wml .wmsec:first-child{margin-top:0}
+.bpwlt{flex:1;text-align:center}.bpwlt b,.bpwlt span{display:block}.bpst{min-width:52px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:26px}.bpst:disabled{opacity:.35}.bpstat{font-weight:700;margin:0 0 12px;line-height:1.35}.calacts{margin-top:4px}#wml .wmsec:first-child{margin-top:0}.bpqueue{margin:0 0 12px;line-height:1.45}.bqlink{background:none;border:0;padding:0;color:var(--blue);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .bptabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0 4px;padding-bottom:4px}.bptabs button{flex:0 0 auto;min-width:56px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px}
 .bptabs button small{display:block;font-size:12px;color:var(--mut)}.bptabs button.on{background:var(--acc);color:#06210f;border-color:var(--acc)}.bptabs button.on small{color:#06210f}
 .bpdt{display:block;width:100%;text-align:left;background:none;border:0;color:var(--txt);font-size:18px;font-weight:700;padding:8px 0}
@@ -423,6 +423,7 @@ body.dragmode #bpb{overscroll-behavior:none}
 </head>
 <body>
 <div id="settings">
+  <button type="button" class="xc" id="sclose" aria-label="Close" hidden>&times;</button>
   <h1>Coach setup</h1>
   <p class="sub">Paste the web app URL from your Apps Script deployment and your key. They stay on this device only.</p>
   <label for="su">Apps Script web app URL</label>
@@ -445,7 +446,6 @@ body.dragmode #bpb{overscroll-behavior:none}
   <label class="tgl"><input type="checkbox" id="stest"> Test mode (practice logging on any day; nothing is saved)</label>
   <div id="smsg" class="sub"></div>
   <button class="btn" id="ssave">Save and connect</button>
-  <button class="btn sec" id="scancel">Back</button>
   <div class="sub" style="text-align:center;margin-top:12px">App version <span id="appver"></span></div>
 </div>
 <div id="app" style="display:none">
@@ -543,7 +543,7 @@ body.dragmode #bpb{overscroll-behavior:none}
 </div></div>
 <div id="chw"><div class="in"><button type="button" class="xc" id="chx" aria-label="Close">&times;</button><h3 id="chh"></h3><p id="cht" class="sub"></p><div id="chl"></div></div></div>
 <div id="tech"><div class="in"><button type="button" class="xc" id="tqclose" aria-label="Close">&times;</button><h3 id="tqh"></h3><div id="tqb"></div></div></div>
-<div id="bpw" role="dialog" aria-modal="true" aria-labelledby="bph"><div class="bphd"><button type="button" id="bpbk" aria-label="Back" hidden>&lsaquo;</button><h3 id="bph">Training blocks</h3><button type="button" id="bpx" aria-label="Close">&times;</button></div><div id="bpb"></div></div>
+<div id="bpw" role="dialog" aria-modal="true" aria-labelledby="bph"><div class="bphd"><button type="button" id="bpbk" aria-label="Back" hidden>&lsaquo;</button><h3 id="bph">Create a training block</h3><button type="button" id="bpx" aria-label="Close">&times;</button></div><div id="bpb"></div></div>
 <div id="repl"><div class="in"><button type="button" class="xc" id="rclose" aria-label="Close">&times;</button>
   <h3 id="rh"></h3>
   <label>Replace for</label>
@@ -616,8 +616,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=171"></script>
-<script src="exlist.js?v=171"></script>
-<script src="app.js?v=171"></script>
+<script src="parse.js?v=172"></script>
+<script src="exlist.js?v=172"></script>
+<script src="app.js?v=172"></script>
 </body>
 </html>
