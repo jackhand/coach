@@ -4,14 +4,14 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 172; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v172: remove the Training blocks list; calendar and leftover Training blocks entry points go to Create a training block; Past blocks lives under Based on a previous block; queue copy at the top of Create; Coach setup and the first planner screen use an X close, not a back arrow.
+const APP_VERSION = 173; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 try { const av = document.getElementById('appver'); if (av) av.textContent = String(APP_VERSION); } catch (e) {}
 const LS = localStorage;
 const DAYS = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
-const FT = ['technical','true','drop set','myo-reps','not to failure','warm-up'];
+const FT = ['true','technical','drop set','myo-reps','not to failure','warm-up']; // v173: UI sort by failure level (True, then Technical); values and labels unchanged
 const FT_LABEL = {'technical':'Technical failure','true':'True failure','drop set':'Drop set','myo-reps':'Myo-reps','not to failure':'Not to failure','warm-up':'Warm-up'};
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = sec => { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
