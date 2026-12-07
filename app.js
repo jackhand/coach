@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 170; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v170: split the workout menu into Training blocks and Workout; Modify current block on the calendar; simplify Block progress (compact header, fewer actions, running-block length can shrink to the week under way).
+const APP_VERSION = 171; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v171: Past blocks on the Training blocks list starts expanded on each fresh open; it can still be collapsed by hand for the rest of that visit.
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -3779,7 +3779,7 @@ function buildWeekFromWizard(d) {
   d.ailmentIdsAtCreate = ailActive().map(a => a.id);
 }
 // ----- Window, navigation (each screen owns one back-button entry) -----
-let bpStack = [], bpDay = null, bpTplF = { src: 'all', days: 0, q: '' }, bpWiz = null, bpSrc = null, bpAutoT = 0;
+let bpStack = [], bpDay = null, bpTplF = { src: 'all', days: 0, q: '' }, bpWiz = null, bpSrc = null, bpAutoT = 0, bpPastOpen = true;
 function bpOpen(scr, arg) {
   if (!S) return;
   $('bpw').classList.add('open');
@@ -3804,6 +3804,7 @@ function bpRender() {
   } catch (e) { console.warn('planner', e); title = 'Training blocks'; h = '<div class="empty">Something went wrong here: ' + esc(e.message || e) + '</div>'; }
   $('bph').textContent = title; $('bpb').innerHTML = h; $('bpbk').hidden = bpStack.length < 2;
   if (t.scr === 'board') enableBoardDrag();
+  if (t.scr === 'list') { const d = $('bpb').querySelector('details.bppast'); if (d) d.addEventListener('toggle', () => { bpPastOpen = d.open; }); }
 }
 const bpBtn = (act, label, cls, extra) => '<button type="button" class="btn ' + (cls || '') + '" data-bp="' + act + '"' + (extra || '') + '>' + label + '</button>';
 const bpNote = t => '<p class="s2 bpnote">' + t + '</p>';
@@ -3826,7 +3827,7 @@ const BP_SCREENS = {
       (!act.info.ended && !act.info.complete ? bpBtn('end:' + act.s.w0, 'End block', 'sec') : '');
     if (next) h += '<div class="hm">Up next</div><button type="button" class="bpcard" data-bp="editnext"><b class="bpname">' + esc(next.name) + '</b><span class="s2">Starts at Week ' + next.s.w0 + ', after your current block. Planned dates.</span><span class="s2">' + esc(next.meta) + '</span><span class="bpgo">View or change &rsaquo;</span></button>';
     if (!act && !next && !d) h += bpNote(namedSpans().some(m => m.info.started) ? 'No active block. Until you create one, your workouts follow the program Coach set up.' : 'No blocks yet. Create one to get started.');
-    if (past.length) h += '<details class="bppast"><summary>Past blocks (' + past.length + ')</summary>' + past.map(m => '<button type="button" class="bpcard" data-bp="prog:' + m.s.w0 + '"><b class="bpname">' + esc(m.name) + '</b><span class="s2">' + esc(m.meta) + (m.info.ended ? ' · ended early' : '') + '</span></button>').join('') + '</details>';
+    if (past.length) h += '<details class="bppast"' + (bpPastOpen ? ' open' : '') + '><summary>Past blocks (' + past.length + ')</summary>' + past.map(m => '<button type="button" class="bpcard" data-bp="prog:' + m.s.w0 + '"><b class="bpname">' + esc(m.name) + '</b><span class="s2">' + esc(m.meta) + (m.info.ended ? ' · ended early' : '') + '</span></button>').join('') + '</details>';
     h += '<div class="bprow">' + bpBtn('tpl', 'Templates', 'sec') + bpBtn('ail', 'Ailments', 'sec') + '</div>';
     return { title: 'Training blocks', html: h };
   },
@@ -3920,7 +3921,7 @@ function enableBoardDrag() {
   const list = $('bpb').querySelector('.bpslots'); if (!list) return;
   enableDrag(list, { itemSel: '.bpslot', handleSel: '.bpsh', scroller: $('bpb'), collapse: false, ignoreSel: '.menu-btn, .bpsa', idOf: el => el.dataset.i, onSave: saveBoardOrder, onIdle: bpRender });
 }
-function bpHide() { $('bpw').classList.remove('open'); const main = $('main'); if (main) enableDrag(main); const wb = $('wblock'); if (wb) enableWbDrag(wb); }
+function bpHide() { bpPastOpen = true; $('bpw').classList.remove('open'); const main = $('main'); if (main) enableDrag(main); const wb = $('wblock'); if (wb) enableWbDrag(wb); }
 function boardScreen() {
   const d = bpDraft(); if (!d) return { title: 'Block board', html: bpNote('This draft is gone. Start again from Create a training block.') + bpBtn('hub', 'Create a training block') };
   if (!bpDay || !d.days.includes(bpDay)) bpDay = d.days[0] || null;
