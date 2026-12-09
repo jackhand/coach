@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 178; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 179; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -1777,8 +1777,9 @@ function openMenu(i, btn) {
   const logged = rowsFor(menuEx, true).length, p = dayVal(menuEx, 'pain') || '';
   $('mskip').textContent = +dayVal(menuEx, 'skip') > 0 ? 'Undo skip sets' : 'Skip sets';
   $('mrepl').style.display = canLog() || !wStatus()[viewId] ? 'block' : 'none';
-  $('mpainb').disabled = !logged; $('mpainb').innerHTML = 'Joint pain' + (p ? ' <span class="on">' + esc(p) + '</span>' : '');
-  $('mdel').disabled = !days[dayKey];
+  $('mpainb').style.display = logged ? 'block' : 'none'; // v179: hidden when there are no logged sets yet
+  $('mdel').style.display = days[dayKey] ? 'block' : 'none'; // v179: hidden on an unplanned day
+  $('mpainb').innerHTML = 'Joint pain' + (p ? ' <span class="on">' + esc(p) + '</span>' : '');
   const mm = methodable(menuEx); $('mmatch').style.display = mm ? 'block' : 'none';
   if (mm) $('mmatch').innerHTML = 'Myo-rep match' + (methodOf(menuEx) === 'match' ? ' <span class="on">on</span>' : '');
   $('menu').classList.add('open'); pushLayer('menu', () => $('menu').classList.remove('open'));
@@ -2399,7 +2400,7 @@ function updateFinishRecord(id, sid, fields) {
   enqueue({ action: 'session_edit', session_id: sid, fields });
 }
 async function resumeWorkout() {
-  const c = canResume(); if (!c.on) return toast(c.why || 'This workout cannot be resumed.');
+  const c = canResume(); if (!c.on) return;
   if (!(await askBox({ title: 'Resume ' + wLabel(viewId) + '?', body: 'The workout reopens for logging and the workout timer starts again. The time since you finished is not counted.', ok: 'Resume workout' }))) return;
   const ws = wStatus()[viewId]; if (!ws || ws.state !== 'done') return;
   const st = workoutStart(), dur0 = ws.dur != null ? ws.dur : st && ws.ts ? Math.max(0, Math.round((ws.ts - st) / 60000)) : 0;
@@ -2436,7 +2437,7 @@ function purgeDayLocal(day, date) {
   } catch (e) {}
 }
 async function deleteWorkout() {
-  const c = canDeleteDay(); if (!c.on) return toast(c.why || 'This workout cannot be deleted yet.');
+  const c = canDeleteDay(); if (!c.on) return;
   const rs = workoutRows(), n = rs.length;
   const title = 'Delete ' + wLabel(viewId) + '?';
   const body = n ? 'Are you sure? The ' + n + (n === 1 ? ' set' : ' sets') + ' you logged for this day will be permanently removed from your log.' : 'Are you sure? This day\'s workout record will be removed.';
@@ -2563,7 +2564,7 @@ function openCal() { if (!S) return;
   $('calnow').innerHTML = 'Viewing ' + esc(wLabel(viewId)) + (ws ? ' (' + ws.state + ')' : '') + (doToday() && doToday().id === viewId && after ? '<small>Next after this: ' + esc(wLabel(after)) + '</small>' : nx && nx !== viewId ? '<small>Next up: ' + esc(wLabel(nx)) + '</small>' : '');
   const act = activeSpan();
   $('calb').innerHTML = mesoGrid() + '<div class="s2" style="text-align:center;margin-top:8px">Tap a workout to open it. Future workouts open once every earlier day is finished or skipped.</div><div class="calacts">' +
-    '<button type="button" class="btn sec" id="calmod"' + (act ? '' : ' disabled') + '>Modify current block' + (act ? '' : '<small>No active block to modify.</small>') + '</button>' +
+    (act ? '<button type="button" class="btn sec" id="calmod">Modify current block</button>' : '') + // v179: hidden when there is no active block
     '<button type="button" class="btn sec" id="calblk">Create a new training block</button></div>';
   $('calw').classList.add('open'); pushLayer('cal', () => $('calw').classList.remove('open')); }
 const closeCal = () => { $('calw').classList.remove('open'); popLayer('cal'); };
@@ -2601,9 +2602,11 @@ function wmItems() {
 function openWm() {
   if (!S) return;
   $('wmh').textContent = wLabel(viewId);
-  $('wml').innerHTML = wmItems().map((it, i) => it.head
+  // v179: unavailable items are hidden, not grayed out. A section heading with no visible item under it is dropped too.
+  const all = wmItems(), vis = all.map((it, i) => it.head ? all.slice(i + 1, (all.findIndex((x, j) => j > i && x.head) + 1 || all.length + 1)).some(x => !x.head && x.on) : !!it.on);
+  $('wml').innerHTML = all.map((it, i) => !vis[i] ? '' : it.head
     ? '<div class="hm wmsec">' + esc(it.head) + '</div>'
-    : '<button class="btn sec wmi" data-wi="' + i + '"' + (it.on ? '' : ' disabled') + '>' + esc(it.label) + (it.on ? '' : '<small>' + esc(it.why) + '</small>') + '</button>').join('');
+    : '<button class="btn sec wmi" data-wi="' + i + '">' + esc(it.label) + '</button>').join('');
   $('wmw').classList.add('open'); pushLayer('wm', () => $('wmw').classList.remove('open'));
 }
 // ---------- Progress: weekly sets body map (volume only) ----------
@@ -3974,12 +3977,12 @@ const BP_SCREENS = {
     let h = queueHTML();
     if (a.auto) h += '<div class="bpcard bpdone"><b>Block complete. Nice work.</b><div class="s2">Pick how to set up your next block.</div></div>';
     if (d) h += '<div class="bpcard bpdraft"><b>You have a draft</b><div class="s2">Deleted automatically on ' + esc(fmtDay(d.expiresAt)) + '. Resume it or discard it before starting another.</div><div class="bprow">' + bpBtn('resume', 'Resume', '') + bpBtn('discard', 'Discard', 'sec') + '</div></div>';
-    const row = (k, t, sub, on, why) => '<button type="button" class="bpm" data-bp="m:' + k + '"' + (on ? '' : ' disabled') + '><b>' + t + '</b><span class="s2">' + (on ? sub : why) + '</span></button>';
+    const row = (k, t, sub, on) => on ? '<button type="button" class="bpm" data-bp="m:' + k + '"><b>' + t + '</b><span class="s2">' + sub + '</span></button>' : ''; // v179: hidden when unavailable
     h += row('tpl', '1. Pick a template', 'Start from a week you saved or a published program.', true) +
       row('scratch', '2. Build it yourself', 'Pick your days, then add exercises.', true) +
       row('wiz', '3. Block builder', 'Answer six quick questions. The app lays out the week.', true) +
-      row('prev', '4. Based on a previous block', 'Start from a block you liked and adjust it.', srcs.length > 0 || pastBlocks().length > 0, 'Available once you have a block to copy.') +
-      row('repeat', '5. Repeat previous block', last ? 'Copy ' + esc(blockMeta(last).name) + ' as is.' : '', !!last, 'Available once a block is finished.');
+      row('prev', '4. Based on a previous block', 'Start from a block you liked and adjust it.', srcs.length > 0 || pastBlocks().length > 0) +
+      row('repeat', '5. Repeat previous block', last ? 'Copy ' + esc(blockMeta(last).name) + ' as is.' : '', !!last);
     return { title: 'Create a training block', html: h };
   },
   days(a) {
