@@ -141,9 +141,15 @@ body.timer-on{padding-top:var(--th,0px)}
 #sheet h3{margin:0 0 10px;font-size:20px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 label{display:block;font-size:14px;color:var(--mut);margin:8px 0 4px}
-#mic{background:var(--blue);color:#04172b}
-#mic.rec{background:var(--red);color:#fff}
-#heard{color:var(--mut);font-size:14px;min-height:20px;margin-top:6px;font-style:italic}
+/* v177: the mic is an icon button to the right of the Notes field; it only adds spoken text to Notes */
+.nrow{display:flex;align-items:flex-start;gap:8px}
+.nrow textarea{flex:1;min-width:0;width:auto}
+.micb{flex:0 0 48px;width:48px;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--txt);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.micb.rec{background:var(--red);border-color:var(--red);color:#fff;animation:micpulse 1.2s ease-in-out infinite}
+@keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,80,80,.6)}50%{box-shadow:0 0 0 8px rgba(255,80,80,0)}}
+@media (prefers-reduced-motion:reduce){.micb.rec{animation:none}}
+#heard{color:var(--mut);font-size:14px;margin-top:4px;font-style:italic}
+#heard:empty{display:none}
 #lock{padding:40px 20px;text-align:center;display:none}
 .toast{position:fixed;top:calc(var(--th,0px) + env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);background:#263241;border:1px solid #3a4a5e;box-shadow:0 6px 20px rgba(0,0,0,.5);padding:12px 18px;border-radius:12px;z-index:200;display:none;font-size:16px;width:max-content;max-width:92vw;touch-action:none;user-select:none;cursor:pointer}
 .err{color:#ffb3b5}
@@ -476,8 +482,6 @@ body.dragmode #bpb{overscroll-behavior:none}
   <div class="in"><button type="button" class="xc" id="fxc" aria-label="Close">&times;</button>
     <div id="ftimer"></div>
     <h3 id="sh">Log set</h3>
-    <button class="btn" id="mic" type="button">Tap and speak</button>
-    <div id="heard"></div>
     <div class="grid" id="liftgrid">
       <div id="loadbox"><label for="fl" id="fll">Load (lb)</label><input id="fl" inputmode="decimal" autocomplete="off"></div>
       <div id="repsbox"><label for="fr">Reps</label><input id="fr" inputmode="numeric" autocomplete="off"></div>
@@ -523,7 +527,11 @@ body.dragmode #bpb{overscroll-behavior:none}
     <label class="painl">Joint pain</label>
     <div class="seg" id="fp"><button type="button" data-p="none">None</button><button type="button" data-p="mild">Mild</button><button type="button" data-p="moderate">Moderate</button><button type="button" data-p="severe">Severe</button></div>
     <label for="fn">Notes</label>
+    <div id="heard"></div>
+    <div class="nrow">
     <textarea id="fn" rows="4" placeholder="How it felt, left arm, etc."></textarea>
+    <button type="button" class="micb" id="mic" aria-label="Speak a note" title="Speak a note" aria-pressed="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M8.5 21h7"/></svg></button>
+    </div>
     <div id="ferr" class="err"></div>
     <button class="btn" id="fsave">Save set</button>
     <button class="btn sec" id="fcancel">Cancel</button>
@@ -616,8 +624,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=176"></script>
-<script src="exlist.js?v=176"></script>
-<script src="app.js?v=176"></script>
+<script src="parse.js?v=177"></script>
+<script src="exlist.js?v=177"></script>
+<script src="app.js?v=177"></script>
 </body>
 </html>

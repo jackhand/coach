@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 176; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 177; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -3257,6 +3257,25 @@ $('fl').addEventListener('blur', flPlates);
 // (own history at that weight, else Epley/Brzycki average from the coach target). Backing out keeps that weight as a draft for this set, so reopening shows it with the same re-estimate.
 let formBase = null;
 const draftKey = () => formEx ? viewId + '|' + formEx.canonical + '|' + formSetIdx : '';
+// v177 (Jack, Dec 9, 2026): unsaved Notes text survives backing out of the set sheet. Stored in the same coach_draft object under "nd" (a map of sheet key -> text), so the load drafts above are unchanged.
+let noteBase = '';
+function noteKey() { return !formEx ? '' : editId ? viewId + '|' + formEx.canonical + '|edit:' + editId : warmNow && warmSlot != null ? wDraftKey(formEx, warmSlot) : draftKey(); }
+function keepNoteDrafts() { // v177: saving a set clears the load draft as before, but keeps unsaved notes of other sheets
+  const d = jget('coach_draft', null); if (d && d.nd) jset('coach_draft', { nd: d.nd }); else LS.removeItem('coach_draft');
+}
+function saveNoteDraft() {
+  const k = noteKey(); if (!k) return;
+  const d = jget('coach_draft', null) || {}, nd = d.nd || {}, v = $('fn').value;
+  if (v !== noteBase) nd[k] = v; else delete nd[k]; // empty text that replaced an existing note is a draft too
+  if (Object.keys(nd).length) d.nd = nd; else delete d.nd;
+  if (d.k || d.nd) jset('coach_draft', d); else LS.removeItem('coach_draft');
+}
+function clearNoteDraft() {
+  const k = noteKey(); if (!k) return;
+  const d = jget('coach_draft', null); if (!d || !d.nd || !(k in d.nd)) return;
+  delete d.nd[k]; if (!Object.keys(d.nd).length) delete d.nd;
+  if (d.k || d.nd) jset('coach_draft', d); else LS.removeItem('coach_draft');
+}
 function reEstimate() {
   const b = formBase, ex = formEx; if (!b || !ex || editId || isStretch(ex) || ex.bodyweight || warmNow) return;
   const nl = parseFloat($('fl').value), bl = parseFloat(b.load), br = parseInt(String(b.reps).split(/[^\d]+/).filter(Boolean).pop(), 10);
@@ -3382,6 +3401,8 @@ function openForm(i, ts, row, preset) {
   if (formBase) { const d = jget('coach_draft', null); if (d && d.k === draftKey() && d.load) { $('fl').value = d.load; reEstimate(); } }
   formKey = !row && rowPrefill ? rowPrefill.key : null; rowPrefill = null;
   setPain(row ? (dayVal(ex, 'pain') || 'none') : 'none');
+  noteBase = $('fn').value; // v177
+  { const d = jget('coach_draft', null), k = noteKey(); if (d && d.nd && k && typeof d.nd[k] === 'string') $('fn').value = d.nd[k]; }
   $('sheet').classList.add('open'); sheetTop(); pushLayer('sheet', () => closeForm(true)); tick();
 }
 let formKey = null, formPain = 'none', formSug = null;
@@ -3413,11 +3434,13 @@ function sheetTop() { // after open, layout, and keyboard: put the popup at its 
 // Rule (Jack, Oct 20, 2026): backing out of a new set without logging leaves the previous rest timer running as if the form was never opened
 // (same start, so elapsed time keeps counting; target unchanged). Only a saved set ends that rest.
 let restSnap = null, warmNow = false, warmSlot = null, repWarned = false, formWb = null;
-function closeForm(fromPop) {
+function closeForm(fromPop, saved) {
+  if (formEx && !saved) saveNoteDraft(); // v177: keep an unsaved note; a saved set drops its note draft
   if (formEx && !editId && warmNow && warmSlot != null) { flPlates(); const w = coachWarm(formEx)[warmSlot], k = wDraftKey(formEx, warmSlot), l = $('fl').value.trim(), r = $('fr').value.trim(), od = jget('coach_draft', null); // v148: warm-ups keep an edited weight after Cancel, like working sets
-    if (w && ((l && l !== String(w.w)) || (r && r !== String(w.n)))) jset('coach_draft', { k, load: l, reps: r }); else if (od && od.k === k) LS.removeItem('coach_draft'); }
-  if (formEx && !editId && formBase) { flPlates(); const l = $('fl').value.trim(); if (l && l !== String(formBase.load)) { if (!formSug || String(formSug.load) !== l) reEstimate(); const s = formSug && String(formSug.load) === l ? formSug : null; jset('coach_draft', { k: draftKey(), load: l, reps: s ? String(s.reps) : '', why: s ? s.why : '' }); } else LS.removeItem('coach_draft'); }
+    if (w && ((l && l !== String(w.w)) || (r && r !== String(w.n)))) jset('coach_draft', Object.assign({ k, load: l, reps: r }, ((jget('coach_draft', null) || {}).nd ? { nd: jget('coach_draft', null).nd } : {}))); else if (od && od.k === k) { if (od.nd) { delete od.k; delete od.load; delete od.reps; jset('coach_draft', od); } else LS.removeItem('coach_draft'); } }
+  if (formEx && !editId && formBase) { flPlates(); const l = $('fl').value.trim(), od = jget('coach_draft', null); if (l && l !== String(formBase.load)) { if (!formSug || String(formSug.load) !== l) reEstimate(); const s = formSug && String(formSug.load) === l ? formSug : null; jset('coach_draft', Object.assign({ k: draftKey(), load: l, reps: s ? String(s.reps) : '', why: s ? s.why : '' }, ((jget('coach_draft', null) || {}).nd ? { nd: jget('coach_draft', null).nd } : {}))); } else if (od && od.nd) { delete od.k; delete od.load; delete od.reps; delete od.why; jset('coach_draft', od); } else LS.removeItem('coach_draft'); }
   if (formEx && !editId) { const t = getT(); if (t && t.firstSide) { t.hidden = true; t.firstSide = false; setT(t); } else if (restSnap && (!t || (t.hidden && t.start === restSnap.start))) setT(restSnap); } restSnap = null; formWb = null; $('sheet').classList.remove('open'); stopHold(); formEx = null; editId = null; stopRec(); if (fromPop !== true) popLayer('sheet'); if (S) applyState(S, false); }
+$('fn').addEventListener('input', saveNoteDraft); // v177: keep the unsaved note as it is typed or dictated
 $('fcancel').onclick = closeForm; $('fxc').onclick = closeForm;
 $('fdel').onclick = async () => { const id = editId; if (!(await askBox({ title: 'Delete this set?', ok: 'Delete', danger: true }))) return; closeForm(); deleteSet(id, false); };
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeForm(); });
@@ -3451,7 +3474,7 @@ $('fsave').onclick = () => {
     const q = getQ(), pi = q.findIndex(x => x.action === 'log' && x.set.set_id === editId);
     if (pi >= 0) { const tg = (String(q[pi].set.notes || '').match(GYM_RE) || [])[0]; Object.assign(q[pi].set, fields); if (tg && !String(q[pi].set.notes).includes(tg.trim())) q[pi].set.notes = ((q[pi].set.notes || '') + ' ' + tg.trim()).trim(); setQ(q); if (!testOn()) flush(); }
     else enqueue({ action: 'edit', set_id: editId, fields });
-    closeForm(); return;
+    clearNoteDraft(); closeForm(false, true); return; // v177: saved, so drop this sheet's note draft
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
   const before = viewRows();
@@ -3462,7 +3485,7 @@ $('fsave').onclick = () => {
   const nt = nextTarget(ex.canonical); let t = getT();
   if (t && !t.hidden) { t.target = nt.target; t.next = nt.next; t.firstSide = false; t.hidden = !!nt.last; t.exercise = ex.canonical; setT(t); }
   else { t = { start: doneTs, exercise: ex.canonical, target: nt.target, next: nt.next, hidden: !!nt.last }; setT(t); }
-  $('sheet').classList.remove('open'); formEx = null; formWb = null; restSnap = null; LS.removeItem('coach_draft'); stopRec(); popLayer('sheet');
+  $('sheet').classList.remove('open'); clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
   if (mrmAdd && ex.added && formSetIdx === 0) mrmFill(ex, set);
   mrmAdd = false;
   update(); feedback(ex, set, before, prevRest, t ? t.target : 120, formSug);
@@ -3501,7 +3524,7 @@ function saveStretch(ex) {
     const q = getQ(), pi = q.findIndex(x => x.action === 'log' && x.set.set_id === editId);
     if (pi >= 0) { const tg = (String(q[pi].set.notes || '').match(GYM_RE) || [])[0]; Object.assign(q[pi].set, fields); if (tg && !String(q[pi].set.notes).includes(tg.trim())) q[pi].set.notes = ((q[pi].set.notes || '') + ' ' + tg.trim()).trim(); setQ(q); if (!testOn()) flush(); }
     else enqueue({ action: 'edit', set_id: editId, fields });
-    closeForm(); return;
+    clearNoteDraft(); closeForm(false, true); return; // v177: saved, so drop this sheet's note draft
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
   const firstNoStart = !workoutRows().length && !manualStart();
@@ -3509,7 +3532,7 @@ function saveStretch(ex) {
   enqueue({ action: 'log', date: S.today, set });
   const nt = nextTarget(ex.canonical);
   setT({ start: Date.now(), exercise: ex.canonical, target: nt.target || 60, next: nt.next, hidden: !!nt.last });
-  $('sheet').classList.remove('open'); formEx = null; formWb = null; restSnap = null; LS.removeItem('coach_draft'); stopRec(); popLayer('sheet');
+  $('sheet').classList.remove('open'); clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
   update(); const aft = () => { if (nt.last) finishPrompt(); }; if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return; aft();
 }
 // ---------- Feedback toasts ----------
@@ -3554,13 +3577,20 @@ function stopRec() { if (rec && recOn) { try { rec.stop(); } catch (e) {} } }
 $('mic').onclick = () => {
   if (!SR) return; if (recOn) { stopRec(); return; }
   rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
-  rec.onstart = () => { recOn = true; $('mic').classList.add('rec'); $('mic').textContent = 'Listening... tap to stop'; };
-  rec.onend = () => { recOn = false; $('mic').classList.remove('rec'); $('mic').textContent = 'Tap and speak'; };
+  rec.onstart = () => { recOn = true; $('mic').classList.add('rec'); $('mic').setAttribute('aria-pressed', 'true'); };
+  rec.onend = () => { recOn = false; $('mic').classList.remove('rec'); $('mic').setAttribute('aria-pressed', 'false'); };
   rec.onerror = e => { $('heard').textContent = e.error === 'not-allowed' ? 'Microphone blocked. Allow mic access for this site, or type.' : 'Voice error: ' + e.error + '. You can type instead.'; };
   rec.onresult = e => { let txt = '', fin = false; for (let i = 0; i < e.results.length; i++) { txt += e.results[i][0].transcript; if (e.results[i].isFinal) fin = true; }
-    $('heard').textContent = 'Heard: "' + txt + '"'; if (fin) fill(txt); };
+    $('heard').textContent = 'Heard: "' + txt + '"'; if (fin) addNoteText(txt); }; // v177: voice only adds to Notes
   try { rec.start(); } catch (err) { $('heard').textContent = 'Could not start voice: ' + err.message; }
 };
+// v177 (Jack, Dec 9, 2026): the mic button only appends the spoken text to the Notes field. It never changes load, reps, failure type, drop sets or myo-reps.
+function addNoteText(txt) {
+  const t = String(txt || '').trim(); if (!t) return;
+  const cur = $('fn').value.replace(/\s+$/, '');
+  $('fn').value = cur ? cur + ' ' + t : t;
+  saveNoteDraft();
+}
 function fill(txt) { const p = P_.parseSpeech(txt, { barbell: isBB(), bar: isBB() ? barWeight(formEx) : BAR });
   if (p.load != null) $('fl').value = p.load; if (p.reps != null) $('fr').value = p.reps; if (p.ft === 'drop set') { ffSel.value = 'true'; setDrops(Math.max(1, drops)); } else if (p.ft) ffSel.value = p.ft; miniUI(); if (p.notes) $('fn').value = p.notes;
   $('heard').textContent = 'Heard: "' + txt + '". Check and edit, then Save.'; }
