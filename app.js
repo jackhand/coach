@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 177; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 178; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -158,7 +158,7 @@ function keepTag(sid, f) { // an edit rewrites notes: put the set's gym tag back
   const r = viewRows(true, true).find(x => x.set_id === sid);
   if (r && r._gtag && !GYM_RE.test(String(f.notes || '')) && !String(f.notes || '').includes(r._gtag)) f.notes = ((f.notes || '') + ' ' + r._gtag).trim();
 }
-const NEW_ACTIONS = ['edit', 'finish', 'setting', 'delete_day'];
+const NEW_ACTIONS = ['edit', 'finish', 'setting', 'delete_day', 'session_edit'];
 let flushing = false, warnedOld = false;
 function bodyFor(it) {
   if (it.action === 'log') return { action: 'log', profile: it.profile, set: it.set };
@@ -166,6 +166,7 @@ function bodyFor(it) {
   if (it.action === 'edit') return { action: 'edit', profile: it.profile, set_id: it.set_id, fields: it.fields };
   if (it.action === 'finish') return { action: 'finish', profile: it.profile, session: it.session };
   if (it.action === 'delete_day') return { action: 'delete_day', profile: it.profile, day: it.day, date: it.date };
+  if (it.action === 'session_edit') return { action: 'session_edit', profile: it.profile, session_id: it.session_id, fields: it.fields }; // v178
   return { action: 'setting', profile: it.profile, scope: it.scope, key: it.key, value: it.value };
 }
 async function flush() {
@@ -186,7 +187,7 @@ async function flush() {
         if (!warnedOld) { warnedOld = true; toast('Saved on this phone. The backend needs its update before edits sync.', 4000); }
         skip++; continue;
       }
-      if (!res.ok && !(it.action === 'edit' && res.error === 'not found')) toast('Dropped a queued item: ' + res.error);
+      if (!res.ok && !((it.action === 'edit' || it.action === 'session_edit') && res.error === 'not found')) toast('Dropped a queued item: ' + res.error);
       setRQ(getRQ().filter(x => x.id !== it.id)); changed = true;
       if (res.ok && !it.test) recentPut(it, res.row);
       if (res.ok && S && it.profile === P && it.action === 'setting') { const ss = S.settings = S.settings || {}; if (it.value === '' || it.value == null) { if (ss[it.scope]) delete ss[it.scope][it.key]; } else (ss[it.scope] = ss[it.scope] || {})[it.key] = it.value; }
@@ -411,7 +412,7 @@ function warmRowsHTML(ex, worked) {
     const dd = d && d.k === wDraftKey(ex, k) ? d : null, wv = dd && dd.load ? dd.load : w.w, nv = dd && dd.reps ? dd.reps : (w.nTxt || w.n);
     if (warmSkipped(ex).has(k)) return;
     h += '<li class="plan wrm"><div class="srow"><span class="sn">W</span><span class="val" data-f="w">' + esc(wv) + '</span><span class="val" data-f="r">' + esc(nv) + '</span>' + delPlanBtn(ex, 'warm', k) +
-      '<button class="lg" data-wu="' + k + '" data-ex="' + name + '" aria-label="Log warm-up ' + (k + 1) + ' of ' + plan.length + '"' + ((k === ws.left[0] || testOn()) && isToday() ? '' : ' disabled') + '></button></div>' + pl(wv) + (w.cue ? '<div class="s2 wcue">' + esc(w.cue) + '</div>' : '') + '</li>';
+      '<button class="lg" data-wu="' + k + '" data-ex="' + name + '" aria-label="Log warm-up ' + (k + 1) + ' of ' + plan.length + '"' + ((k === ws.left[0] || testOn()) && logOK() ? '' : ' disabled') + '></button></div>' + pl(wv) + (w.cue ? '<div class="s2 wcue">' + esc(w.cue) + '</div>' : '') + '</li>';
   });
   h += ws.extra.map(logged).join('');
   return h ? '<li class="wgrp"><div class="wgh"><b>WARM-UP</b> <span>Coach plan. Not counted in suggestions or weekly sets.</span></div><ul class="wl">' + h + '</ul></li>' : '';
@@ -449,7 +450,7 @@ function setsHTML(ex) {
       '<span class="val sug" data-f="w">' + esc(wShow) + '</span><span class="val sug" data-f="' + (ex.single ? 'L' : 'r') + '">' +
         (ex.single ? (sg && sg.repsL && !st ? '<span data-f="L">L' + esc(sg.repsL) + '</span>/<span data-f="R">R' + esc(sg.repsR) + '</span>' : '<span data-f="L">' + esc(rShow) + '</span>') : esc(rShow)) + '</span>' +
       delPlanBtn(ex, 'work', i) +
-      '<button class="lg" data-log="' + i + '" data-ex="' + name + '" aria-label="Log this set"' + ((isNext || testOn()) && isToday() ? '' : ' disabled') + '></button></div>' +
+      '<button class="lg" data-log="' + i + '" data-ex="' + name + '" aria-label="Log this set"' + ((isNext || testOn()) && logOK() ? '' : ' disabled') + '></button></div>' +
       (plateLine(ex, w) ? '<div class="s2 plt">Plates: ' + esc(plateLine(ex, w)) + '</div>' : '') +
       prevHTML(ls, i) + '</li>'; // v144 (Jack, Nov 11): no estimate sentence under the row; the weight and reps already show it. v145 (Jack, Nov 12): no down-arrow on unlogged planned sets; it was unclear until after the set was logged
   }
@@ -882,13 +883,26 @@ function widOf(r) {
   const day = has(wd) ? wd : (td.find(has) || wd);
   return 'W' + weekOf(r.date) + '-' + day;
 }
+// v178 (Jack, Dec 9, 2026): Resume workout. A resumed workout keeps a small record in settings scope 'wresume' (key = workout id):
+// { at: resume time in ms, open: 1 while resumed / 0 after it is finished again, dur: minutes worked before the resume (open) or the total (closed), sid: the finish record's session id }.
+// While open, the finish recorded before the resume is on hold (the workout reads as not finished). Once finished again, that same finish record is kept and updated in place
+// (session_edit), so there is still one finish record per workout and no second recap trigger. The closed record also supplies the total duration right away, before the edit syncs.
+function resumeRec(id) {
+  if (!S || !settingKeys('wresume').includes(id)) return null;
+  const r = sJSON('wresume', id, null); return r && +r.at ? r : null;
+}
+const resumeOpen = id => { const r = resumeRec(id || viewId); return r && +r.open ? r : null; };
+function sessWid(sx) { let id = sx.day; if (!wParse(id) && sx.date && DAYS.includes(sx.day)) id = 'W' + weekOf(sx.date) + '-' + sx.day; return wParse(id) ? id : ''; }
 function wStatus() {
   const st = {};
+  const hasR = !!S && settingKeys('wresume').length > 0;
   const add = (sx, pending) => {
-    let id = sx.day; if (!wParse(id) && sx.date && DAYS.includes(sx.day)) id = 'W' + weekOf(sx.date) + '-' + sx.day;
-    if (!wParse(id)) return;
+    const id = sessWid(sx); if (!id) return;
     const dm = /duration_min=(\d+)/.exec(sx.notes || '');
-    st[id] = { state: /skip/i.test(sx.notes || '') ? 'skipped' : 'done', at: pending ? 'pending' : sx.finished_at, ts: pending ? +sx.client_ts : Date.parse(sx.finished_at), dur: dm ? +dm[1] : null };
+    const ts = pending ? +sx.client_ts : Date.parse(sx.finished_at), sk = /skip/i.test(sx.notes || '');
+    let dur = dm ? +dm[1] : null;
+    if (hasR && !sk) { const R = resumeRec(id); if (R && ts <= +R.at) { if (+R.open) return; if (R.dur != null) dur = +R.dur; } }
+    st[id] = { state: sk ? 'skipped' : 'done', at: pending ? 'pending' : sx.finished_at, ts, dur };
   };
   (S.sessions || []).forEach(x => add(x, false));
   const q = testOn() ? getRQ().concat(getQ()) : getQ();
@@ -957,6 +971,38 @@ function loggableId() { const x = workouts().find(w => !w.st); return x ? x.id :
 const canLog = () => !!S && (testOn() || viewId === loggableId());
 const isToday = canLog;
 const naturalLoggableId = () => { const x = workoutsRaw().find(w => !w.st); return x ? x.id : null; };
+// v178 (Jack, Dec 9, 2026): Edit workout. A finished workout can be put in edit mode: its Log buttons and Add exercise work, nothing else changes
+// (no timer, status, duration, finish time or recap). Kept in sessionStorage so a reload keeps it; leaving the day (setView) or Done editing ends it.
+const editKey = () => 'coach_editwid_' + (testOn() ? 't_' : '') + P;
+const editWidGet = () => { try { return sessionStorage.getItem(editKey()) || ''; } catch (e) { return ''; } };
+const editWidSet = id => { try { if (id) sessionStorage.setItem(editKey(), id); else sessionStorage.removeItem(editKey()); } catch (e) {} };
+const editOn = () => !!S && !!viewId && editWidGet() === viewId && (wStatus()[viewId] || {}).state === 'done';
+const logOK = () => canLog() || editOn();
+const nyDate = ts => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+// Time stamp for a set added in edit mode, so it lands on that workout's own date (the backend takes the date from the time stamp and ignores one older than 3 days).
+// Today's workout: now. An earlier day: just after its last set; 4 hours after it when that is still the same day, so no false "rest" is computed against the last set.
+function editTs() {
+  const now = Date.now(), ws = wStatus()[viewId], ts = workoutRows().map(tsOf).filter(Boolean);
+  const last = ts.length ? Math.max.apply(null, ts) : (ws && ws.ts) || now;
+  if (nyDate(last) === nyDate(now)) return now;
+  const c = last + 4 * 3600000 + 1000;
+  return Math.min(now, nyDate(c) === nyDate(last) ? c : last + 1000);
+}
+// v178: Resume workout shows only on a finished workout when no later workout has sets logged, is finished, or is skipped, and nothing earlier is open.
+function canResume() {
+  if (!S || !viewId) return { on: false, why: '' };
+  const ws = wStatus()[viewId];
+  if (!ws) return { on: false, why: 'Only a finished workout can be resumed' };
+  if (ws.state !== 'done') return { on: false, why: 'A skipped workout cannot be resumed' };
+  const L = workouts(), i = L.findIndex(x => x.id === viewId);
+  if (i < 0) return { on: false, why: 'This workout is not in the current plan' };
+  const st = wStatus(), idx = wIndex(viewId), withRows = new Set(viewRows(true, true).map(widOf));
+  const later = L.slice(i + 1).find(x => x.st || withRows.has(x.id)) || L.find(x => x.id !== viewId && wIndex(x.id) > idx && (st[x.id] || withRows.has(x.id)));
+  if (later) return { on: false, why: wLabel(later.id) + ' has already been started, so this one is closed' };
+  const early = L.slice(0, i).find(x => !x.st);
+  if (early) return { on: false, why: 'Finish or skip ' + wLabel(early.id) + ' first' };
+  return { on: true, why: '' };
+}
 const hasNextWeek = w => !!w && wib(w) < spanOf(w).len && !isDeload(w);
 function sessionTitle(id) {
   const p = wParse(id), d = p && days[p.day];
@@ -1017,7 +1063,7 @@ function undoDoToday() {
   sig = ''; applyState(S, true);
   toast(was ? 'Back to the normal order. ' + wLabel(was) + ' is next.' : 'Back to the normal order.');
 }
-function setView(id) { viewId = id; const p = wParse(id); dayKey = p ? p.day : dayKey; }
+function setView(id) { viewId = id; const p = wParse(id); dayKey = p ? p.day : dayKey; if (editWidGet() && editWidGet() !== id) editWidSet(''); /* v178: leaving the day ends edit mode */ }
 // Full day name ('Week 2 Monday'); short=true gives 'Week 2 Mon' for tight spots (the Last time line on cards).
 const wLabel = (id, short) => { const p = wParse(id); return p ? (isDeload(p.w) ? 'Deload' : 'Week ' + wib(p.w)) + ' ' + p.day[0].toUpperCase() + (short ? p.day.slice(1, 3) : p.day.slice(1)) : id; };
 // One-time move of old date-based keys (v7-v10) to workout ids.
@@ -1565,10 +1611,12 @@ function mesoHTML() {
   const tb = testOn() ? '<div class="testbar">TEST MODE · nothing is saved to your log</div>' : '';
   const ws = wStatus()[viewId], f = ws && ws.state === 'done' ? ws.at : null;
   const bar = ws && ws.state === 'skipped' ? '<div class="skipbar">Workout skipped</div>' : f ? '<div class="donebar">&#10003; Workout done' + (f === 'pending' ? ' (syncing)' : ' · ' + new Date(f).toLocaleTimeString('en-US', { timeZone: NY, hour: 'numeric', minute: '2-digit' })) + '<div class="donedt">' + esc(doneText()) + '</div><small>Sets stay editable: tap any set.</small></div>' : '';
+  const eb = editOn() ? '<div class="editbar"><b>Editing this workout</b><small>Add sets or exercises. The workout time and finish time stay as they are.</small><button type="button" class="btn" data-edit-done>Done editing</button></div>' : '';
+  const rb = resumeOpen() ? '<div class="resbar">Workout resumed<small>The workout time picks up where it stopped. Tap Finish workout when you are done.</small></div>' : '';
   const dt = doToday(), after = nextAfterId();
   const swap = !ws && dt && dt.id === viewId ? '<div class="swapbar">Doing this workout today.' + (after ? ' Next after this: ' + esc(wLabel(after)) + '.' : '') + (!doTodayLogs(viewId) ? '<div><button type="button" class="btn sec" data-undo-dotoday>Undo</button></div>' : '') + '</div>' : '';
   const ro = !ws && !canLog() ? '<div class="robar">' + (dt && after === viewId ? esc(wLabel(dt.id)) + ' is being done today. This workout stays next after it.' : isPreview(viewId) ? 'Preview only. To log this workout, finish or skip the earlier days first (next up: ' + esc(wLabel(loggableId())) + ').' : 'View only. Next up: ' + esc(wLabel(loggableId()))) + '</div>' : '';
-  return tb + bar + swap + ro;
+  return tb + bar + eb + rb + swap + ro;
 }
 function mesoGrid() {
   const sp = spanOf(viewWeek()), td = trainDaysFor(viewWeek()); if (!td.length) return '';
@@ -2218,6 +2266,7 @@ function render() {
     if (e.target.closest('details.wu') || e.target.closest('details.cn > summary') || e.target.closest('.gymrow')) return;
     const tqb = e.target.closest('[data-tq]'); if (tqb) { openTech(tqb.dataset.tq); return; }
     if (e.target.closest('[data-undo-dotoday]')) { e.stopPropagation(); undoDoToday(); return; }
+    if (e.target.closest('[data-edit-done]')) { e.stopPropagation(); exitEdit(); return; }
     if (e.target.closest('#wstartb')) { askNotifyOnTap(); startWorkout(false); return; }
     if (e.target.closest('#wreset')) { openReset(); return; }
     const tf = e.target.closest('li.plan:not(.wrm) [data-f]');
@@ -2247,7 +2296,7 @@ function renderFinish() {
   const w = $('finwrap'); if (!w || !S) return;
   const ws = wStatus()[viewId], f = ws && ws.state === 'done' ? ws.at : null;
   const h = ws && ws.state === 'skipped' ? '' : !f && !canLog() ? '' : f ? '<div class="done">Workout finished' + (f === 'pending' ? ' (syncing)' : ' at ' + new Date(f).toLocaleTimeString('en-US', { timeZone: NY, hour: 'numeric', minute: '2-digit' })) + '. Coach will send your recap.</div>'
-    : !(workoutRows().length || manualStart()) ? '' : '<button class="btn fin" id="finish">Finish workout</button>';
+    : !(workoutRows().length || manualStart() || resumeOpen()) ? '' : '<button class="btn fin" id="finish">Finish workout</button>';
   const full = '<div id="wdur" class="wdur"></div>' + h;
   if (w.innerHTML.replace(/<div id="wdur"[^>]*>[^<]*<\/div>/, '<div id="wdur" class="wdur"></div>') !== full) { w.innerHTML = full; const b = $('finish'); if (b) b.onclick = finishWorkout; }
   tickDur();
@@ -2256,11 +2305,13 @@ const fmtDur = min => min >= 60 ? Math.floor(min / 60) + ' h ' + String(min % 60
 const fmtHMS = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec % 60).padStart(2, '0'); };
 const WSK = () => 'coach_wstart_' + (testOn() ? 'test_' : '') + P;
 function manualStart() { const m = jget(WSK(), null); return m && m.wid === viewId ? m.ts : null; }
+// v178: elapsed workout time. A resumed workout counts the time worked before the resume plus the time since, never the gap in between.
+function elapsedMs() { const R = resumeOpen(); if (R) return (+R.dur || 0) * 60000 + Math.max(0, Date.now() - +R.at); const st = workoutStart(); return st ? Date.now() - st : null; }
 function workoutStart() { const rs = workoutRows().map(tsOf).filter(Boolean), m = manualStart(); if (m) rs.push(m); return rs.length ? Math.min.apply(null, rs) : null; }
 function wstartHTML() {
   const ws = wStatus()[viewId]; if (ws || !canLog() || !days[dayKey]) return '';
-  const n = workoutRows().length, m = manualStart();
-  if (n || m) return '<div class="wst"><span>' + (n ? 'Workout time' : 'Workout started') + '</span> <b id="wstt"></b><button class="wsr" id="wreset">Reset</button></div>';
+  const n = workoutRows().length, m = manualStart(), rz = !!resumeOpen();
+  if (n || m || rz) return '<div class="wst"><span>' + (n || rz ? 'Workout time' : 'Workout started') + '</span> <b id="wstt"></b>' + (rz ? '' : '<button class="wsr" id="wreset">Reset</button>') + '</div>'; // v178: no Reset on a resumed workout (it would clear sets that were already finished)
   return '<button class="btn fin wsb" id="wstartb">Start workout (warm-ups count)</button>';
 }
 // Rule 1 (intended): Start workout always pops up the first unlogged exercise's tip, even if it was seen before. Tapping Log never shows a tip.
@@ -2302,9 +2353,10 @@ function durText() { // workout timer: first logged set -> Finish
     const min = ws.dur != null ? ws.dur : st && ws.ts ? Math.max(0, Math.round((ws.ts - st) / 60000)) : null;
     return doneText();
   }
-  return st && canLog() ? 'Workout time: ' + fmtHMS((Date.now() - st) / 1000) : '';
+  const el = elapsedMs();
+  return el != null && canLog() ? 'Workout time: ' + fmtHMS(el / 1000) : ''; // v178: elapsedMs handles a resumed workout
 }
-function tickDur() { const d = $('wdur'); if (d && S) { const t = durText(); if (d.textContent !== t) d.textContent = t; } const e = $('wstt'); if (e && S) { const st = workoutStart(), t = st ? fmtHMS((Date.now() - st) / 1000) : ''; if (e.textContent !== t) e.textContent = t; } }
+function tickDur() { const d = $('wdur'); if (d && S) { const t = durText(); if (d.textContent !== t) d.textContent = t; } const e = $('wstt'); if (e && S) { const el = elapsedMs(), t = el != null ? fmtHMS(el / 1000) : ''; if (e.textContent !== t) e.textContent = t; } }
 setInterval(tickDur, 1000);
 function workoutRows() { return viewRows(true, true).filter(r => widOf(r) === viewId); }
 async function finishPrompt() { // v86: after the final set of the final exercise
@@ -2320,8 +2372,15 @@ async function finishWorkout(asked) {
     pend.forEach(x => { const left = plannedCount(x) - rowsFor(x, true).length; putSetting(x.canonical, 'skip:' + viewId, String((+dayVal(x, 'skip') || 0) + left)); });
   } else if (asked !== true && !(await askBox({ title: 'Finish ' + wLabel(viewId) + '?', body: rs.length + ' sets logged.', ok: 'Finish workout' }))) return;
   const ex = new Set(rs.map(r => P_.norm(r.exercise)));
-  const now = Date.now(), st = workoutStart(), dur = st ? Math.max(0, Math.round((now - st) / 60000)) : null;
-  enqueue({ action: 'finish', session: { session_id: uid(), client_ts: now, date: S.today, day: viewId, sets: String(rs.length), exercises: String(ex.size), notes: dur != null ? 'duration_min=' + dur : '' } });
+  const now = Date.now(), st = workoutStart(), R = resumeOpen(), resumed = !!R;
+  if (resumed) { // v178: finishing a resumed workout updates its one finish record in place (same session, same finish time): no second session row and no new finish for a recap to key on
+    const dur = (+R.dur || 0) + Math.max(0, Math.round((now - +R.at) / 60000));
+    putSetting('wresume', viewId, JSON.stringify({ at: +R.at, open: 0, dur, sid: R.sid || '' }));
+    updateFinishRecord(viewId, R.sid, { notes: 'duration_min=' + dur + ' resumed', sets: String(rs.length), exercises: String(ex.size) });
+  } else {
+    const dur = st ? Math.max(0, Math.round((now - st) / 60000)) : null;
+    enqueue({ action: 'finish', session: { session_id: uid(), client_ts: now, date: S.today, day: viewId, sets: String(rs.length), exercises: String(ex.size), notes: dur != null ? 'duration_min=' + dur : '' } });
+  }
   const t = getT(); if (t) { t.hidden = true; setT(t); }
   try { // show this workout in the order it was actually done (first logged set of each exercise); this workout only
     const cs = cardsFor(), first = ex => { const t = rowsFor(ex, true).map(tsOf).filter(Boolean); return t.length ? Math.min.apply(null, t) : Infinity; };
@@ -2330,8 +2389,34 @@ async function finishWorkout(asked) {
   } catch (e) { console.warn('reorder', e); }
   LS.removeItem(WSK());
   sig = ''; applyState(S, true); endQuoteShow();
-  try { bpAfterFinish(viewId); } catch (e) { console.warn('block end', e); } // v168: last workout of a block -> planner after the quote
+  if (!resumed) try { bpAfterFinish(viewId); } catch (e) { console.warn('block end', e); } // v168: last workout of a block -> planner after the quote. v178: not again for a workout that was resumed (it already ran)
 }
+// v178: change the finish record of a workout that was resumed: the unsynced finish still in the queue is edited in place, else the synced row is changed with session_edit (same session id).
+function updateFinishRecord(id, sid, fields) {
+  const q = getQ(), pi = q.findIndex(x => x.profile === P && x.action === 'finish' && x.session && sessWid(x.session) === id && !/skip/i.test(x.session.notes || ''));
+  if (pi >= 0) { Object.assign(q[pi].session, fields); setQ(q); if (!testOn()) flush(); return; }
+  if (!sid) return;
+  enqueue({ action: 'session_edit', session_id: sid, fields });
+}
+async function resumeWorkout() {
+  const c = canResume(); if (!c.on) return toast(c.why || 'This workout cannot be resumed.');
+  if (!(await askBox({ title: 'Resume ' + wLabel(viewId) + '?', body: 'The workout reopens for logging and the workout timer starts again. The time since you finished is not counted.', ok: 'Resume workout' }))) return;
+  const ws = wStatus()[viewId]; if (!ws || ws.state !== 'done') return;
+  const st = workoutStart(), dur0 = ws.dur != null ? ws.dur : st && ws.ts ? Math.max(0, Math.round((ws.ts - st) / 60000)) : 0;
+  const sx = (S.sessions || []).filter(x => sessWid(x) === viewId && !/skip/i.test(x.notes || '')).sort((a, b) => Date.parse(a.finished_at) - Date.parse(b.finished_at)).pop();
+  editWidSet('');
+  putSetting('wresume', viewId, JSON.stringify({ at: Date.now(), open: 1, dur: dur0, sid: (sx && sx.session_id) || '' }));
+  sig = ''; applyState(S, true); window.scrollTo(0, 0);
+}
+function toggleEdit() {
+  if (editOn()) return exitEdit();
+  const ws = wStatus()[viewId]; if (!ws || ws.state !== 'done') return toast('Only a finished workout can be edited.');
+  editWidSet(viewId);
+  const ts = workoutRows().map(tsOf).filter(Boolean), last = ts.length ? Math.max.apply(null, ts) : ws.ts || Date.now();
+  if (Date.now() - last > 3 * 86400000 - 3600000) toast('This workout is more than 3 days old. Added sets belong to it, but the sheet dates them today.', 7000);
+  sig = ''; applyState(S, true); window.scrollTo(0, 0);
+}
+function exitEdit() { editWidSet(''); sig = ''; applyState(S, true); }
 function canDeleteDay() {
   if (!S || !viewId) return { on: false, why: '' };
   const ws = wStatus()[viewId], n = workoutRows().length;
@@ -2367,6 +2452,7 @@ async function deleteWorkout() {
 async function skipWorkout() {
   if (!canLog()) return toast('Only the next workout (' + wLabel(loggableId()) + ') can be skipped.');
   if (wStatus()[viewId]) return toast(wLabel(viewId) + ' is already ' + wStatus()[viewId].state + '.');
+  if (resumeOpen()) return toast('This workout was finished and is resumed. Finish it again instead.');
   const rs = workoutRows(), n = rs.length;
   if (!(await askBox({ title: 'Skip ' + wLabel(viewId) + '?', body: n ? 'The ' + n + (n === 1 ? ' set' : ' sets') + ' you logged stay in your log, and the workout is marked skipped (not finished). The next workout becomes available.' : 'The next workout becomes available.', ok: 'Skip workout' }))) return;
   enqueue({ action: 'finish', session: { session_id: uid(), client_ts: Date.now(), date: S.today, day: viewId, sets: String(n), exercises: String(new Set(rs.map(r => P_.norm(r.exercise))).size), notes: n ? 'skipped (partial, ' + n + ' sets kept)' : 'skipped' } });
@@ -2391,7 +2477,7 @@ function applyState(st, initial) {
   if (S.settings) migrateKeys(S.settings);
   if (!viewId || !wParse(viewId)) setView(loggableId() || ('W1-' + (trainDays()[0] || S.weekday)));
   days = daysFor(viewWeek());
-  const nsig = P + '|' + JSON.stringify((S.settings || {}).blocks || null) + '|' + viewId + '|' + JSON.stringify(wStatus()) + '|' + JSON.stringify(days[dayKey] || null) + '|' + JSON.stringify(((RAWDAYS && RAWDAYS._weekNotes) || []).filter(n => n.w === viewWeek())) + '|' + JSON.stringify(S.settings || {});
+  const nsig = P + '|' + JSON.stringify((S.settings || {}).blocks || null) + '|' + viewId + '|' + (editOn() ? 'E' : '') + (resumeOpen() ? 'R' : '') + '|' + JSON.stringify(wStatus()) + '|' + JSON.stringify(days[dayKey] || null) + '|' + JSON.stringify(((RAWDAYS && RAWDAYS._weekNotes) || []).filter(n => n.w === viewWeek())) + '|' + JSON.stringify(S.settings || {});
   if (nsig !== sig) { if (!formEx || initial) { const y = window.scrollY; render(); sig = nsig; if (!firstRender) window.scrollTo(0, y); } }
   else update();
   syncTimer();
@@ -2490,19 +2576,21 @@ $('calb').addEventListener('click', e => {
 // Header ⋮ workout menu: two headed sections (Training blocks, then Workout), RP Hypertrophy style.
 function wmItems() {
   const ws = wStatus()[viewId], next = viewId === loggableId() || (testOn() && !ws);
-  const del = canDeleteDay();
+  const del = canDeleteDay(), rsm = canResume();
   const act = activeSpan();
   const items = [
     { head: 'Training blocks' },
     { id: 'modblock', label: 'Modify current block', on: !!S && !!act, why: 'No active block to modify.', run: openCurrentProgress },
     { id: 'newblock', label: 'Create a new training block', on: !!S, why: '', run: openCreateBlock },
     { head: 'Workout' },
-    { id: 'skip', label: 'Skip workout', on: !!S && next && !ws, why: ws ? 'Already ' + ws.state : 'Only the next workout (' + wLabel(loggableId()) + ') can be skipped', run: skipWorkout },
+    { id: 'skip', label: 'Skip workout', on: !!S && next && !ws && !resumeOpen(), why: ws ? 'Already ' + ws.state : resumeOpen() ? 'This workout is resumed. Finish it again instead.' : 'Only the next workout (' + wLabel(loggableId()) + ') can be skipped', run: skipWorkout },
+    { id: 'resume', label: 'Resume workout', on: !!S && rsm.on, why: rsm.why, run: resumeWorkout },
+    { id: 'editday', label: editOn() ? 'Done editing' : 'Edit workout', on: !!S && (editOn() || (!!ws && ws.state === 'done')), why: ws && ws.state === 'skipped' ? 'A skipped workout cannot be edited' : 'Only a finished workout can be edited', run: toggleEdit },
     { id: 'delday', label: 'Delete this workout', on: !!S && del.on, why: del.why, run: deleteWorkout },
     { id: 'gym', label: 'Modify gym (current: ' + (S ? viewGymName() : '') + ')', on: !!S, why: '', run: openGymPick },
     { id: 'prog', label: 'Progress: weekly sets', on: !!S, why: '', run: openProg },
     { id: 'wblock', label: wblockOn() ? 'Delete warm-up block' : 'Add warm-up block', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: wblockOn() ? deleteWblock : addWblock },
-    { id: 'add', label: 'Add exercise', on: !!S && !!days[dayKey] && !ws, why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state), run: openAdd },
+    { id: 'add', label: 'Add exercise', on: !!S && !!days[dayKey] && (!ws || editOn()), why: !days[dayKey] ? 'No session planned' : 'Already ' + (ws && ws.state) + '. Use Edit workout to add one.', run: openAdd },
     { id: 'ail', label: 'Something is bothering me', on: !!S, why: '', run: openAilments }
   ];
   const w0 = items.findIndex(it => it.head === 'Workout');
@@ -3190,9 +3278,10 @@ function logRow(name, idx, li) {
   setDone(i);
 }
 function setDone(i) {
-  if (!canLog()) return msgPop('Skip the previous workout first.');
+  if (!logOK()) return msgPop('Skip the previous workout first.');
   audio(); // unlock audio on a user tap (needed on iPhone and Chrome)
   const ex = cardsFor()[i], now = Date.now(), t = getT();
+  if (editOn()) { restSnap = null; prevRest = null; openForm(i, editTs()); return; } // v178: edit mode never touches the rest timer or the workout time
   const same = t && P_.norm(t.exercise) === P_.norm(ex.canonical);
   restSnap = t && !t.hidden && !t.firstSide ? Object.assign({}, t) : null; // kept so Cancel can put the running rest back untouched
   if (isStretch(ex)) { prevRest = t && !t.hidden ? (now - t.start) / 1000 : null; if (t && !t.hidden) { t.hidden = true; setT(t); } openForm(i, now); return; }
@@ -3439,7 +3528,7 @@ function closeForm(fromPop, saved) {
   if (formEx && !editId && warmNow && warmSlot != null) { flPlates(); const w = coachWarm(formEx)[warmSlot], k = wDraftKey(formEx, warmSlot), l = $('fl').value.trim(), r = $('fr').value.trim(), od = jget('coach_draft', null); // v148: warm-ups keep an edited weight after Cancel, like working sets
     if (w && ((l && l !== String(w.w)) || (r && r !== String(w.n)))) jset('coach_draft', Object.assign({ k, load: l, reps: r }, ((jget('coach_draft', null) || {}).nd ? { nd: jget('coach_draft', null).nd } : {}))); else if (od && od.k === k) { if (od.nd) { delete od.k; delete od.load; delete od.reps; jset('coach_draft', od); } else LS.removeItem('coach_draft'); } }
   if (formEx && !editId && formBase) { flPlates(); const l = $('fl').value.trim(), od = jget('coach_draft', null); if (l && l !== String(formBase.load)) { if (!formSug || String(formSug.load) !== l) reEstimate(); const s = formSug && String(formSug.load) === l ? formSug : null; jset('coach_draft', Object.assign({ k: draftKey(), load: l, reps: s ? String(s.reps) : '', why: s ? s.why : '' }, ((jget('coach_draft', null) || {}).nd ? { nd: jget('coach_draft', null).nd } : {}))); } else if (od && od.nd) { delete od.k; delete od.load; delete od.reps; delete od.why; jset('coach_draft', od); } else LS.removeItem('coach_draft'); }
-  if (formEx && !editId) { const t = getT(); if (t && t.firstSide) { t.hidden = true; t.firstSide = false; setT(t); } else if (restSnap && (!t || (t.hidden && t.start === restSnap.start))) setT(restSnap); } restSnap = null; formWb = null; $('sheet').classList.remove('open'); stopHold(); formEx = null; editId = null; stopRec(); if (fromPop !== true) popLayer('sheet'); if (S) applyState(S, false); }
+  if (formEx && !editId && !editOn()) { const t = getT(); if (t && t.firstSide) { t.hidden = true; t.firstSide = false; setT(t); } else if (restSnap && (!t || (t.hidden && t.start === restSnap.start))) setT(restSnap); } restSnap = null; formWb = null; $('sheet').classList.remove('open'); stopHold(); formEx = null; editId = null; stopRec(); if (fromPop !== true) popLayer('sheet'); if (S) applyState(S, false); }
 $('fn').addEventListener('input', saveNoteDraft); // v177: keep the unsaved note as it is typed or dictated
 $('fcancel').onclick = closeForm; $('fxc').onclick = closeForm;
 $('fdel').onclick = async () => { const id = editId; if (!(await askBox({ title: 'Delete this set?', ok: 'Delete', danger: true }))) return; closeForm(); deleteSet(id, false); };
@@ -3478,18 +3567,20 @@ $('fsave').onclick = () => {
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
   const before = viewRows();
-  const firstNoStart = !workoutRows().length && !manualStart();
+  const ed = editOn(); // v178: a set added in edit mode keeps this workout's id and date and never starts or changes a timer
+  const firstNoStart = !ed && !workoutRows().length && !manualStart();
   if (firstNoStart) jset(WSK(), { wid: viewId, ts: doneTs });
-  enqueue({ action: 'log', date: S.today, set });
+  enqueue({ action: 'log', date: ed ? nyDate(doneTs) : S.today, set });
   if (warmNow && warmSlot != null && fields.failure_type !== 'warm-up') { const m = jget(wuseKey(ex), {}); m[warmSlot] = set.set_id; jset(wuseKey(ex), m); } // v148: a planned warm-up logged as a working set marks its slot as used
-  const nt = nextTarget(ex.canonical); let t = getT();
-  if (t && !t.hidden) { t.target = nt.target; t.next = nt.next; t.firstSide = false; t.hidden = !!nt.last; t.exercise = ex.canonical; setT(t); }
+  const nt = nextTarget(ex.canonical); let t = ed ? null : getT();
+  if (ed) { /* v178: no timer change */ }
+  else if (t && !t.hidden) { t.target = nt.target; t.next = nt.next; t.firstSide = false; t.hidden = !!nt.last; t.exercise = ex.canonical; setT(t); }
   else { t = { start: doneTs, exercise: ex.canonical, target: nt.target, next: nt.next, hidden: !!nt.last }; setT(t); }
   $('sheet').classList.remove('open'); clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
   if (mrmAdd && ex.added && formSetIdx === 0) mrmFill(ex, set);
   mrmAdd = false;
   update(); feedback(ex, set, before, prevRest, t ? t.target : 120, formSug);
-  const aft = () => { if (nt.last) finishPrompt(); else tipNext(ex); };
+  const aft = () => { if (ed) return; if (nt.last) finishPrompt(); else tipNext(ex); };
   if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return;
   aft();
 };
@@ -3527,13 +3618,14 @@ function saveStretch(ex) {
     clearNoteDraft(); closeForm(false, true); return; // v177: saved, so drop this sheet's note draft
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
-  const firstNoStart = !workoutRows().length && !manualStart();
+  const ed = editOn(); // v178: edit mode keeps the workout's id and date and never starts or changes a timer
+  const firstNoStart = !ed && !workoutRows().length && !manualStart();
   if (firstNoStart) jset(WSK(), { wid: viewId, ts: doneTs });
-  enqueue({ action: 'log', date: S.today, set });
+  enqueue({ action: 'log', date: ed ? nyDate(doneTs) : S.today, set });
   const nt = nextTarget(ex.canonical);
-  setT({ start: Date.now(), exercise: ex.canonical, target: nt.target || 60, next: nt.next, hidden: !!nt.last });
+  if (!ed) setT({ start: Date.now(), exercise: ex.canonical, target: nt.target || 60, next: nt.next, hidden: !!nt.last });
   $('sheet').classList.remove('open'); clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
-  update(); const aft = () => { if (nt.last) finishPrompt(); }; if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return; aft();
+  update(); const aft = () => { if (!ed && nt.last) finishPrompt(); }; if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return; aft();
 }
 // ---------- Feedback toasts ----------
 const JOKES = [
