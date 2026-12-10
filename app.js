@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 179; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 180; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -1353,9 +1353,28 @@ function suggest(ex, idx) {
   let r = evenArms(ex, suggest0(ex, idx)); const today = rowsFor(ex, true);
   if (r && !r.coach && !isStretch(ex) && !ex.bodyweight && num(r.load) > 0) { const w = num(r.load), sw = snapW(ex, w); if (sw !== w) r = Object.assign({}, r, { load: String(sw), why: String(r.why || '').replace('Use ' + w + ' lbs', 'Use ' + sw + ' lbs') }); }
   if (!r || isStretch(ex) || !today.length || idx < today.length) return r;
+  r = laterSetAdjust(ex, idx, r, today);
   const last = today[today.length - 1], lr = repN(last);
   if (num(r.load) == null || num(r.load) !== num(last.load) || !lr) return r;
   const tgt = num(r.reps); return tgt != null && lr < tgt ? Object.assign({}, r, { short: true }) : r;
+}
+// v180 (Jack, Dec 10, 2026, back extension 0 x 18 then a target of 19 while set 2 last time was 13): a later set's target leans on the
+// same set position last time at the same weight, scaled by how today's earlier sets compare with their own last-time sets (18 vs 20 = 0.9,
+// clamped to 0.75-1.25). It never asks for more reps than an earlier set got today at that weight unless that set's own history supports it.
+// No same-position history at this weight: the old target stays, capped by today's earlier sets.
+function laterSetAdjust(ex, idx, r, today) {
+  if (!r || idx < 1 || isStretch(ex) || r.repsL != null || r.stall || r.back || dlNow()) return r; // deload and first-week-back targets stay as planned
+  const w = num(r.load), t0 = num(r.reps); if (w == null || t0 == null) return r;
+  const same = today.filter(x => num(x.load) === w && repN(x) > 0); if (!same.length) return r;
+  let past = []; try { const ls = lastSession(ex); past = ls ? ls.rows.filter(x => !isWarm(x)) : []; } catch (e) {}
+  const pr = past[idx], hist = pr && num(pr.load) === w ? repN(pr) : null;
+  let a = 0, b = 0; today.forEach((x, k) => { const p = past[k]; if (p && num(p.load) === w && num(x.load) === w && repN(p) > 0 && repN(x) > 0) { a += repN(x); b += repN(p); } });
+  const ratio = b ? Math.max(0.75, Math.min(1.25, a / b)) : 1, cap = Math.min(...same.map(x => repN(x)));
+  let n = hist ? Math.round(hist * ratio) : t0, capped = false;
+  if (n > cap && !(hist && hist >= n)) { n = cap; capped = true; }
+  n = Math.max(1, n); if (n === t0) return r;
+  const why = 'Use ' + w + ' lbs and get ' + n + '. ' + (hist ? 'Set ' + (idx + 1) + ' last time was ' + hist + (b && a !== b ? ', and today is running ' + (a > b ? 'ahead of' : 'behind') + ' last time' : '') + '.' : '') + (capped ? ' Not more than an earlier set got today.' : '');
+  return Object.assign({}, r, { reps: String(n), why: why.trim(), later: true });
 }
 function suggest0(ex, idx) {
   const cp = coachPlan(ex, idx); if (cp) return cp;
@@ -1430,7 +1449,10 @@ function suggestRaw0(ex, idx, ls) {
       if (nl < sw) return { load: String(nl), reps: String(mid), firm: true, why: 'Use ' + nl + ' lbs. Reps were too low, so go lighter.' };
     }
     const small = iso && sw > 0 && st.step / sw > 0.12;
-    if (top >= hi + (small ? 2 : 0) && failed) return { load: String(sw + st.step), reps: String(lo), why: 'Use ' + (sw + st.step) + ' lbs. Top of range hit, so step up.' };
+    if (top >= hi + (small ? 2 : 0) && failed) { // v180 (Jack, Dec 10): the step-up target is his last reps at the old weight moved to the new one (Brzycki, rounded down), not the bottom of the range. 140 x 12 -> 145 x 11.
+      const nw = sw + st.step, base = repN(at[0]) || reps || top, br = brzyckiRepsAt(sw, base, nw), nr = br != null ? Math.max(1, Math.floor(br)) : lo;
+      return { load: String(nw), reps: String(nr), why: 'Use ' + nw + ' lbs and get ' + nr + '. Top of range hit, so step up. That matches ' + sw + ' x ' + base + ' last time.' };
+    }
     if (small && top >= hi) return { load: String(sw), reps: String(Math.min(hi + 2, reps + 1)), why: 'Use ' + sw + ' lbs. The next weight is a big jump, so add a rep first.' };
     return Object.assign({ load: String(sw), reps: String(Math.min(hi, reps + 1)), why: 'Use ' + sw + ' lbs. Same weight, so add a rep.' }, ex.single && sr.L != null && sr.R != null && sr.L !== sr.R ? { repsL: plus1(sr.L, hi), repsR: plus1(sr.R, hi) } : {});
   }
@@ -1582,10 +1604,22 @@ function clampEstReps(ex, raw) {
   let cap = 20; try { const rg = repRange(ex); if (rg && rg[1]) cap = rg[1] + 3; } catch (e) {}
   return Math.max(1, Math.min(cap, Math.floor(raw)));
 }
-function estAt(ex, w, tw, treps) {
+// v180 (CLBC-27, cable shrug at 67 showed 13 after 67 x 18 and 67 x 19): when the entered weight equals or is near a weight he has logged
+// (within 3% or 2.5 lbs), the estimate is at least his most recent reps there (same set position when he has it, moved by Brzycki for a small gap).
+function histAt(ex, w, idx) {
+  let past = []; try { past = rowsFor(ex, false).filter(r => !isWarm(r) && !dlRow(r) && repN(r) > 0 && num(loadOf(r)) > 0); } catch (e) { return null; }
+  const tol = Math.max(2.5, w * 0.03), near = past.filter(r => Math.abs(num(loadOf(r)) - w) <= tol); if (!near.length) return null;
+  const wid = near.map(widOf).sort((a, b) => wIndex(b) - wIndex(a))[0], sess = past.filter(r => widOf(r) === wid), ns = near.filter(r => widOf(r) === wid);
+  const pos = idx != null ? sess[idx] : null, ref = pos && Math.abs(num(loadOf(pos)) - w) <= tol ? pos : ns.reduce((m, r) => repN(r) > repN(m) ? r : m, ns[0]);
+  const lw = num(loadOf(ref)), n = repN(ref), est = lw === w ? n : Math.floor(brzyckiRepsAt(lw, n, w) || n);
+  return { reps: Math.max(1, est), load: lw, n };
+}
+function estAt(ex, w, tw, treps, idx) {
   const m = repModel(ex); let o = null, src = 'model';
   if (tw > 0 && treps > 0) { const r = brzyckiRepsAt(tw, treps, w); if (r != null) { o = { reps: clampEstReps(ex, r), rough: w < tw * 0.85 || w > tw * 1.15 || r < 1 || r > 20 }; src = 'target'; } }
   else if (m) o = m.at(w);
+  const h = w > 0 && !ex.bodyweight ? histAt(ex, w, idx) : null;
+  if (h && (!o || h.reps > o.reps || o.rough)) { o = { reps: h.reps, rough: false }; src = 'history'; o.hist = h; }
   if (!o) return null;
   if (o.rough) {
     const [lo, hi] = repRange(ex), mid = Math.round((lo + hi) / 2);
@@ -1596,7 +1630,7 @@ function estAt(ex, w, tw, treps) {
 }
 // Target reps at a weight other than the planned one (arrows): v133 cumulative model, else the planned set moved to that weight.
 function repsAtLoad(ex, lw, i, tw, treps) {
-  if (!(lw > 0)) return null; const o = estAt(ex, lw, tw, treps); return o ? o.reps : null;
+  if (!(lw > 0)) return null; const o = estAt(ex, lw, tw, treps, i); return o ? o.reps : null;
 }
 // Mesocycle grid: settings profile.meso = {"start":"YYYY-MM-DD","weeks":N,"deload":N} (written by Coach), else Week 1 only.
 function mesoCfg() {
@@ -3375,9 +3409,9 @@ function reEstimate() {
   // v133: one cumulative model (recent sessions plus today's sets, effort-adjusted). Same weight as the target keeps the target.
   if (nl === bl) formSug = b;
   else {
-    const o = estAt(ex, nl, bl, br);
+    const o = estAt(ex, nl, bl, br, formSetIdx);
     if (!o) return;
-    const why = o.rough ? 'Rough guess, ' + nl + ' lbs is far from your logged weights.' + (o.better ? ' Try ' + o.better.load + ' lbs for about ' + o.better.reps + '.' : '') : o.src === 'model' ? 'From your recent sets.' : 'Scaled from the ' + bl + ' x ' + br + ' target.';
+    const why = o.rough ? 'Rough guess, ' + nl + ' lbs is far from your logged weights.' + (o.better ? ' Try ' + o.better.load + ' lbs for about ' + o.better.reps + '.' : '') : o.src === 'history' ? 'You got ' + o.hist.load + ' x ' + o.hist.n + ' last time at this weight.' : o.src === 'model' ? 'From your recent sets.' : 'Scaled from the ' + bl + ' x ' + br + ' target.';
     formSug = { load: String(nl), reps: String(o.reps), est: true, rough: o.rough, why: 'Get ' + o.reps + '. ' + why };
   }
   if (repsTyped) { $('fsug').textContent = 'Target ' + formSug.load + ' x ' + formSug.reps + '. ' + formSug.why + ' Kept the reps you typed.'; return; }
