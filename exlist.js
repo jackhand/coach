@@ -12,7 +12,7 @@ const L = [
 ['Hammer Strength chest press','Chest, front delts, triceps','chest','machine_plate','compound','hammer strength bench, plate loaded chest press, iso-lateral bench'],
 ['Hammer Strength incline press','Upper chest, front delts, triceps','chest','machine_plate','compound','plate loaded incline, iso-lateral incline'],
 ['Hammer Strength decline press','Lower chest, triceps','chest','machine_plate','compound','plate loaded decline'],
-['Machine chest fly','Chest','chest','machine','isolation','pec deck'],
+['Machine chest fly (butterfly)','Chest','chest','machine','isolation','pec deck, butterfly, butterfly machine, machine chest fly'],
 ['Cable fly','Chest','chest','cable','isolation','cable crossover, standing cable fly'],
 ['Low to high cable fly','Upper chest','chest','cable','isolation','low cable fly'],
 ['Dumbbell fly','Chest','chest','dumbbell','isolation','db fly'],

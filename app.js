@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 181; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 182; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -229,7 +229,7 @@ function viewRows(all, incTrip) {
     .map(r => edits[r.set_id] ? Object.assign({}, r, edits[r.set_id], { pending: r.pending || !synced[r.set_id] }) : r).map(gymParse)
     .sort((a, b) => tsOf(a) - tsOf(b)).filter(r => (all || (!isWarm(r) && !wbOf(r))) && (!isTrip(r) || incTrip || r.workout === viewId));
 }
-function keysOf(ex) { return new Set(ex.match_keys.concat([P_.norm(ex.canonical), P_.norm(ex.name)])); }
+function keysOf(ex) { const s = new Set(ex.match_keys.concat([P_.norm(ex.canonical), P_.norm(ex.name)])), id = idOf(ex.canonical), has = s.has.bind(s); s.has = n => !!n && (!!customExact(n) || !has(P_.norm(n)) ? idOf(n) === id : true); return s; } // (a name that is his own exercise's exact name, or unknown to the old keys, is matched by ID } // v182: a row matches by its exercise ID too
 function exFor(name) { const n = P_.norm(name); for (const ex of cardsFor()) if (keysOf(ex).has(n)) return ex; for (const ex of (days[dayKey] ? days[dayKey].exercises : [])) if (keysOf(ex).has(n)) return ex; for (const d of Object.values(days)) for (const ex of d.exercises) if (keysOf(ex).has(n)) return ex; return null; }
 let todayCut = null; // v106: trend() sets this so the estimate for set i only sees the sets logged before it
 function rowsFor(ex, today) {
@@ -549,13 +549,67 @@ function putJSON(scope, key, val, o) { // o.shrink: an explicit removal may writ
   if (txt.length > setMax()) { toast('Not saved: ' + what + ' is too long for the sheet (' + txt.length + ' of ' + setMax() + ' characters). Nothing was changed.', 7000); return false; }
   putSetting(scope, key, txt); return true;
 }
-function settingKeys(scope) { const ks = new Set(), add = o => { if (o && o[scope]) Object.keys(o[scope]).forEach(k => ks.add(k)); }; add(S && S.settings); add(pendingSet()); add(localSet()); return [...ks]; }
-function getSetting(scope, key) {
+function settingKeys(scope0) { const ks = new Set(), add = o => exScopes(scope0).forEach(scope => { if (o && o[scope]) Object.keys(o[scope]).forEach(k => ks.add(k)); }); add(S && S.settings); add(pendingSet()); add(localSet()); return [...ks]; }
+function getSettingRaw(scope, key) {
   const l = localSet(); if (l[scope] && l[scope][key] != null) return l[scope][key];
   const pq = pendingSet(); if (pq[scope] && pq[scope][key] != null) return pq[scope][key];
   const s = S && S.settings; return s && s[scope] && s[scope][key] != null ? s[scope][key] : null;
 }
+// v182 (Jack, Dec 14, 2026): every exercise (library, built-in list, his own created ones) has a stable hidden ID, 'ex:' + a hash of
+// the name it was first known by. Identity checks (logged sets, estimates, stalls, plans, swaps, adds, removals, order, per-exercise
+// settings) compare IDs; the name Jack sees comes from the exercise table. The ID is never shown. Logged rows and older saved data still
+// carry names: they resolve to an ID at load (exact name, then former name, then alias, then the name without parentheses), so nothing
+// saved under an old name is lost. Per-exercise settings are written under the ID and read from the ID first, then the old name scopes.
+const EXH = t => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
+const isXid = v => typeof v === 'string' && /^ex:[0-9a-z]+$/.test(v);
+const xidBorn = n => 'ex:' + EXH(P_.norm(n));
+// The one place to rename an exercise: born = the name its ID came from (never change it), name = what Jack sees, aliases = extra search words.
+const EX_RENAME = [{ born: 'Machine chest fly', name: 'Machine chest fly (butterfly)', aliases: ['pec deck', 'butterfly', 'butterfly machine'] }];
+const EX_NAMES = {}, EX_FORMER = {}, EX_ADDAL = {}, EX_BYNAME = {};
+EX_RENAME.forEach(r => { const id = xidBorn(r.born); EX_NAMES[id] = r.name; EX_FORMER[id] = [r.born]; EX_ADDAL[id] = r.aliases || []; EX_BYNAME[P_.norm(r.name)] = id; });
+const xidFor = n => EX_BYNAME[P_.norm(n)] || xidBorn(n);
+let xMemo = null;
+function exTable() {
+  if (xMemo) return xMemo;
+  const byId = {}, idx = new Map(), put = (k, id) => { if (k && !idx.has(k)) idx.set(k, id); }, cat = catalog();
+  cat.forEach(c => { if (!byId[c.id]) byId[c.id] = c; });
+  cat.forEach(c => put(P_.norm(c.name), c.id)); // an exact name wins
+  Object.keys(EX_FORMER).forEach(id => EX_FORMER[id].forEach(n => put(P_.norm(n), id))); // then a former name
+  cat.forEach(c => (c.aliases || []).forEach(a => put(P_.norm(a), c.id)));
+  cat.forEach(c => { put(P_.norm(P_.stripParens(c.name)), c.id); (c.aliases || []).forEach(a => put(P_.norm(P_.stripParens(a)), c.id)); });
+  return (xMemo = { byId, idx, memo: new Map() });
+}
+// v182: a name that is exactly one of his own created exercises means that exercise, even if it is also an alias of a library exercise.
+const customExact = n => { const k = P_.norm(n); if (!k || !S) return null; const c = customDefs().find(e => P_.norm(e.name) === k); return c && !libExact(c.name) ? c : null; };
+function idOf(name) { // any name, former name, alias or ID -> ID ('' for none)
+  if (name == null || name === '') return '';
+  if (isXid(name)) return name;
+  const t = exTable(); let v = t.memo.get(name); if (v) return v;
+  const ce = customExact(name); v = (ce && (ce.id || xidFor(ce.name))) || t.idx.get(P_.norm(name)) || t.idx.get(P_.norm(P_.stripParens(name))) || xidFor(name);
+  t.memo.set(name, v); return v;
+}
+const exById = id => exTable().byId[id] || null;
+const nameOf = id => { const e = exById(id); return e ? e.name : (EX_NAMES[id] || ''); };
+const dispName = n => isXid(n) ? nameOf(n) : (nameOf(idOf(n)) || String(n == null ? '' : n)); // the name Jack sees, never the ID
+const exRef = n => { const id = idOf(n); return id && exById(id) ? id : n; }; // what new saved lists store: the ID when the exercise is in the table
+const sameEx = (a, b) => !!a && !!b && idOf(a) === idOf(b);
+const FIXED_SCOPES = new Set(['profile', 'adds', 'ail', 'barunit', 'blocks', 'custom_ex', 'deletes', 'order', 'pending_exercises', 'swaps', 'tpl', 'wblock', 'wqueue', 'wresume']);
+function exScopes(scope) { // [ID scope, then the old name scopes it was saved under]
+  if (FIXED_SCOPES.has(scope)) return [scope];
+  const id = idOf(scope), e = exById(id), out = [id];
+  [scope, e && e.name, nameOf(id)].concat(EX_FORMER[id] || []).forEach(n => { if (n && !isXid(n) && !out.includes(n)) out.push(n); });
+  return out;
+}
+function getSetting(scope, key) {
+  for (const sc of exScopes(scope)) { const v = getSettingRaw(sc, key); if (v != null) return v; }
+  return null;
+}
 function putSetting(scope, key, value) {
+  if (scope === 'custom_ex') xMemo = null;
+  if (!FIXED_SCOPES.has(scope)) { const sc = exScopes(scope); scope = sc[0]; if (value === '' || value == null) sc.slice(1).forEach(o => { if (getSettingRaw(o, key) != null) putSettingRaw(o, key, ''); }); } // v182: old name scopes are cleared with it
+  putSettingRaw(scope, key, value);
+}
+function putSettingRaw(scope, key, value) {
   if (scope === 'blocks' || (scope === 'profile' && key === 'meso')) { spanMemo = null; blockDayMemo = {}; } // v168: block calendar cache
   if (testOn()) { const l = localSet(); (l[scope] = l[scope] || {})[key] = value; jset(SK(), l); return; }
   enqueue({ action: 'setting', scope, key, value });
@@ -1083,21 +1137,35 @@ function baseCards() { const d = days[dayKey]; return d ? d.exercises : []; }
 let LIB = [], swapMemo = {};
 function swapInfo(base) {
   const w = getSetting(base.canonical, 'swap:' + viewId);
-  if (w) return w === base.canonical ? null : { to: w, scope: 'workout' };
+  if (w) return idOf(w) === idOf(base.canonical) ? null : { to: w, scope: 'workout' };
   let v = sJSON(base.canonical, 'bswap:B' + blockOf(viewWeek()), null);
-  if (v && v.to && v.to !== base.canonical && wIndex(viewId) >= wIndex(v.from)) return { to: v.to, scope: 'block', from: v.from };
+  if (v && v.to && idOf(v.to) !== idOf(base.canonical) && wIndex(viewId) >= wIndex(v.from)) return { to: v.to, scope: 'block', from: v.from };
   return null;
 }
 // v115: exercises Jack creates in the app, classified by equipment and body part. Settings scope 'custom_ex', key = normalized name -> JSON {name, equip, muscles, rest_muscle, types}.
 function customDefs() { const s = (S && S.settings && S.settings.custom_ex) || {}, pq = pendingSet().custom_ex || {}, l = localSet().custom_ex || {}; return Object.values(Object.assign({}, s, pq, l)).map(v => { try { return JSON.parse(v); } catch (e) { return null; } }).filter(c => c && c.name); }
+// v182: give each library row its ID and apply renames from EX_RENAME. A former name becomes an alias, so plans and logs that say it still match.
+function libIds(lib) {
+  (lib || []).forEach(e => {
+    const id = xidFor(e.name), nm = EX_NAMES[id]; e.id = id;
+    const al = (nm && P_.norm(nm) !== P_.norm(e.name) ? [e.name] : []).concat(EX_FORMER[id] || [], EX_ADDAL[id] || []);
+    if (nm) e.name = nm;
+    e.aliases = (e.aliases || []).concat(al.filter((a, i) => P_.norm(a) !== P_.norm(e.name) && al.findIndex(x => P_.norm(x) === P_.norm(a)) === i && !(e.aliases || []).some(x => P_.norm(x) === P_.norm(a))));
+    const keys = new Set(e.keys || []); [e.name].concat(e.aliases).forEach(a => { keys.add(P_.norm(a)); keys.add(P_.norm(P_.stripParens(a))); }); e.keys = [...keys];
+  });
+  return lib;
+}
+// v182: a library or built-in row matches only by its own name or former name, not by an alias.
+const libExact = n => { const k = P_.norm(n); return LIB.some(e => P_.norm(e.name) === k) || Object.values(EX_FORMER).some(a => a.some(x => P_.norm(x) === k)) || (window.CoachExList || []).some(e => P_.norm(e.name) === k); };
 function catalog() { // his library first, then the built-in list, then his own created exercises
   const out = [], seen = new Set();
-  LIB.forEach(e => { seen.add(P_.norm(e.name)); out.push({ name: e.name, aliases: e.aliases, muscles: e.muscles, rest_muscle: e.rest_muscle, equip: e.equip || '', types: e.types, video: e.video, mine: true }); });
-  (window.CoachExList || []).forEach(e => { if (!seen.has(P_.norm(e.name)) && !P_.lookup(LIB, e.name)) { seen.add(P_.norm(e.name)); out.push(Object.assign({ video: '' }, e)); } });
-  customDefs().forEach(e => { if (!seen.has(P_.norm(e.name)) && !P_.lookup(LIB, e.name)) { seen.add(P_.norm(e.name)); out.push({ name: e.name, aliases: [], muscles: e.muscles || '', rest_muscle: e.rest_muscle || '', equip: e.equip || '', types: e.types || [], video: '', mine: true, created: true }); } });
+  LIB.forEach(e => { seen.add(P_.norm(e.name)); out.push({ id: e.id || xidFor(e.name), name: e.name, aliases: e.aliases, muscles: e.muscles, rest_muscle: e.rest_muscle, equip: e.equip || '', types: e.types, video: e.video, mine: true }); });
+  (window.CoachExList || []).forEach(e => { if (!seen.has(P_.norm(e.name)) && !P_.lookup(LIB, e.name)) { seen.add(P_.norm(e.name)); out.push(Object.assign({ video: '' }, e, { id: xidFor(e.name) })); } });
+  customDefs().forEach(e => { if (!seen.has(P_.norm(e.name)) && !libExact(e.name)) { // v182: his own exercise stays separate even if its name is another exercise's alias ('Butterfly Machine')
+    seen.add(P_.norm(e.name)); out.push({ id: e.id || xidFor(e.name), name: e.name, aliases: [], muscles: e.muscles || '', rest_muscle: e.rest_muscle || '', equip: e.equip || '', types: e.types || [], video: '', mine: true, created: true }); } });
   return out;
 }
-function catFind(name) { const n = P_.norm(name); return catalog().find(c => P_.norm(c.name) === n || (c.aliases || []).some(a => P_.norm(a) === n)) || null; }
+function catFind(name) { const n = P_.norm(name), cat = catalog(); if (isXid(name)) { const e = cat.find(c => c.id === name); if (e) return e; } return cat.find(c => P_.norm(c.name) === n) || cat.find(c => (c.aliases || []).some(a => P_.norm(a) === n)) || null; } // v182: an exact name wins over another exercise's alias
 // v147: a replacement can keep its own rest from the library cue or setup (Cable Preacher Curl is Rest 2 min)
 // instead of the inherited slot rest.
 function libRestOf(name) {
@@ -1115,7 +1183,8 @@ function swappedEx(base, si) {
   const det = [sets, bn.failure || '', rest].filter(Boolean).join('. ').replace(SIDE_RE, '');
   const d = oneArmDays(P_.enrich({ x: { exercises: [{ n: base.n, name: si.to, full_name: si.to, details: det, note: P_.parseNote(det) }] } }, LIB)), ex = d.x.exercises[0];
   const c = catFind(si.to);
-  if (c && !ex.muscles) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)].concat((c.aliases || []).map(P_.norm)); ex.video = c.video || ''; }
+  if (c && c.created) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle || ex.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)]; ex.video = ''; }
+  else if (c && !ex.muscles) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)].concat((c.aliases || []).map(P_.norm)); ex.video = c.video || ''; }
   ex.swappedFrom = base.canonical; ex.swapScope = si.scope; ex.base = base;
   return (swapMemo[k] = ex);
 }
@@ -1124,15 +1193,16 @@ function readAdds(k) { return sJSON('adds', k, []).filter(a => a && a.name); }
 const addKey = scope => scope === 'block' ? 'b:B' + blockOf(viewWeek()) + ':' + dayKey : 'w:' + viewId;
 function addsFor() {
   if (!days[dayKey]) return [];
-  const have = new Set(baseCards().map(b => P_.norm(b.canonical))), out = [];
-  readAdds(addKey('block')).filter(a => !a.from || wIndex(viewId) >= wIndex(a.from)).concat(readAdds(addKey('workout'))).forEach(a => { const n = P_.norm(a.name); if (!have.has(n)) { have.add(n); out.push(a); } });
+  const have = new Set(baseCards().map(b => idOf(b.canonical))), out = [];
+  readAdds(addKey('block')).filter(a => !a.from || wIndex(viewId) >= wIndex(a.from)).concat(readAdds(addKey('workout'))).forEach(a => { const n = idOf(a.name); if (!have.has(n)) { have.add(n); out.push(a); } });
   return out;
 }
 function addedEx(name, i, det) {
   const k = 'add|' + viewId + '|' + name + '|' + (det || ''); if (swapMemo[k]) return swapMemo[k];
   const c = catFind(name), nm = c ? c.name : name;
   const p = P_.enrich(P_.parseProgram('## W\n### Addday: added\n' + (90 + i) + '. ' + nm + ': ' + String(det || '3 x 10-15. Rest 1.5 min.').replace(/[\r\n]+/g, ' ') + '\n'), LIB); oneArmDays(p); const ex = p.addday.exercises[0];
-  if (c && !ex.muscles) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)].concat((c.aliases || []).map(P_.norm)); ex.video = c.video || ''; }
+  if (c && c.created) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle || ex.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)]; ex.video = ''; } // v182
+  else if (c && !ex.muscles) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)].concat((c.aliases || []).map(P_.norm)); ex.video = c.video || ''; }
   ex.added = true;
   return (swapMemo[k] = ex);
 }
@@ -1145,20 +1215,22 @@ const delPrefix = () => 'B' + blockOf(viewWeek()) + ':' + dayKey;
 const h36 = t => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
 const delKey = (slot, only) => delPrefix() + '|' + h36(P_.norm(slot)) + (only ? '|' + only : ''); // the backend keeps keys to 40 characters, so the slot is hashed; the name lives in the value
 function readDeletes() {
-  const p = delPrefix(), m = new Map(), id = a => P_.norm(a.name) + '|' + (a.only || '');
+  const p = delPrefix(), m = new Map(), id = a => idOf(a.name) + '|' + (a.only || '');
   sJSON('deletes', p, []).filter(a => a && a.name).forEach(a => m.set(id(a), a));
   settingKeys('deletes').filter(k => k.indexOf(p + '|') === 0).sort().forEach(k => { const r = jsonRecover(getSetting('deletes', k)); const a = r.v; if (!a || !a.name) return; if (a.off) m.delete(id(a)); else m.set(id(a), a); });
   return [...m.values()];
 }
 function unDelete(slot, only) { // explicit un-remove: clears just that one row (or cancels a legacy entry with an off row)
-  const k = delKey(slot, only), inLegacy = sJSON('deletes', delPrefix(), []).some(a => a && P_.norm(a.name) === P_.norm(slot) && (a.only || '') === (only || ''));
+  const k = delKey(slot, only), inLegacy = sJSON('deletes', delPrefix(), []).some(a => a && idOf(a.name) === idOf(slot) && (a.only || '') === (only || ''));
   if (inLegacy) return putJSON('deletes', k, { name: slot, off: true, only: only || undefined, at: new Date().toISOString() }, { what: 'removals' });
-  putSetting('deletes', k, ''); return true;
+  putSetting('deletes', k, '');
+  exScopes(slot).slice(1).forEach(n => { const ok = delKey(n, only); if (ok !== k && getSettingRaw('deletes', ok) != null) putSetting('deletes', ok, ''); }); // v182: a removal saved under an old name
+  return true;
 }
 function applyDeletes(list) {
-  const del = new Set(readDeletes().filter(a => a.only ? a.only === viewId : (!a.from || wIndex(viewId) >= wIndex(a.from))).map(a => P_.norm(a.name)));
+  const del = new Set(readDeletes().filter(a => a.only ? a.only === viewId : (!a.from || wIndex(viewId) >= wIndex(a.from))).map(a => idOf(a.name)));
   if (!del.size) return list;
-  return list.filter(ex => !del.has(P_.norm(slotOf(ex))) || rowsFor(ex, true).length);
+  return list.filter(ex => !del.has(idOf(slotOf(ex))) || rowsFor(ex, true).length);
 }
 // v144 rule (Jack, Nov 11, 2026): the same exercise never appears twice in one workout. A replacement that lands on an exercise the
 // workout already has is ignored (that slot shows its own exercise again); a repeat that is still left is dropped, keeping the first card.
@@ -1177,7 +1249,7 @@ function cardsFor() {
   try { base = applyDeletes(base); } catch (e) { console.warn('deletes', e); }
   ord = sJSON('order', dayKeyOf(), []); // v131: a null fallback made sJSON reject every saved array, so a dropped card snapped back
   if (!Array.isArray(ord) || !ord.length) return base;
-  const pos = ex => { let i = ord.indexOf(ex.canonical); if (i < 0 && ex.swappedFrom) i = ord.indexOf(ex.swappedFrom); return i < 0 ? 999 + base.indexOf(ex) : i; };
+  const pos = ex => { const at = n => ord.findIndex(o => idOf(o) === idOf(n)); let i = at(ex.canonical); if (i < 0 && ex.swappedFrom) i = at(ex.swappedFrom); return i < 0 ? 999 + base.indexOf(ex) : i; }; // v182: old names in a saved order still match
   return base.slice().sort((a, b) => pos(a) - pos(b));
 }
 const dayVal = (ex, k) => getSetting(ex.canonical, k + ':' + viewId);
@@ -1479,9 +1551,8 @@ function famOf(o) {
 }
 function bestE1(o) { // best estimated 1RM and best working load from this exercise's logged sets (any gym)
   let e1 = 0, top = 0; const rs = viewRows(false, true);
-  if (bestE1.n !== rs.length || bestE1.s !== S || bestE1.v !== viewId) { bestE1.v = viewId; bestE1.n = rs.length; bestE1.s = S; bestE1.ix = {}; rs.filter(r => wIndex(widOf(r)) < wIndex(viewId)).forEach(r => { const k = P_.norm(r.exercise); (bestE1.ix[k] = bestE1.ix[k] || []).push(r); }); }
-  const ks = keysOf(o);
-  for (const r of [...ks].reduce((a, k) => a.concat(bestE1.ix[k] || []), [])) {
+  if (bestE1.n !== rs.length || bestE1.s !== S || bestE1.v !== viewId) { bestE1.v = viewId; bestE1.n = rs.length; bestE1.s = S; bestE1.ix = {}; rs.filter(r => wIndex(widOf(r)) < wIndex(viewId)).forEach(r => { const k = idOf(r.exercise); (bestE1.ix[k] = bestE1.ix[k] || []).push(r); }); }
+  for (const r of (bestE1.ix[idOf(o.canonical)] || [])) { // v182: by exercise ID
     const w = num(loadOf(r)), n = repN(r); if (!(w > 0) || !(n >= 1 && n <= 30)) continue;
     const e = (w * (1 + n / 30) + (n < 37 ? w * 36 / (37 - n) : w * 2)) / 2; if (e > e1) e1 = e; if (w > top) top = w;
   }
@@ -1683,7 +1754,7 @@ const winOn = (t, f, o) => { window.addEventListener(t, f, o); dragCleanup.push(
 let drag = null, dragGuard = false;
 function dragIdOf(el, d) { return d && d.idOf ? d.idOf(el) : el.dataset.name; }
 function saveOrder(main, moved) {
-  const names = [...main.querySelectorAll('.card')].map(c => c.dataset.name);
+  const names = [...main.querySelectorAll('.card')].map(c => exRef(c.dataset.name));
   putJSON('order', dayKeyOf(), names, { shrink: true, what: 'exercise order' });
   setTimeout(() => {
     sig = ''; render();
@@ -1928,8 +1999,8 @@ function rPills() {
 function rRender() {
   rPills();
   const q = $('rq').value.trim(), cur = curInfo(rEx);
-  const excl = rMode === 'board' || rMode === 'boardrep' ? bpExcl() : rMode === 'replace' ? new Set([P_.norm(rEx.canonical)]) : rMode === 'wblock' ? new Set() : new Set(cardsFor().map(c => P_.norm(c.canonical)));
-  let list = (q ? searchCat(q, true) : catalog().slice().sort((a, b) => a.name.localeCompare(b.name))).filter(c => !excl.has(P_.norm(c.name)) && rFilt(c));
+  const excl = rMode === 'board' || rMode === 'boardrep' ? bpExcl() : rMode === 'replace' ? new Set([idOf(rEx.canonical)]) : rMode === 'wblock' ? new Set() : new Set(cardsFor().map(c => idOf(c.canonical)));
+  let list = (q ? searchCat(q, true) : catalog().slice().sort((a, b) => a.name.localeCompare(b.name))).filter(c => !excl.has(c.id || idOf(c.name)) && !excl.has(P_.norm(c.name)) && rFilt(c));
   const n = list.length; list = list.slice(0, 100);
   $('rres').innerHTML = (list.length ? list.map(c => resItem(c, cur)).join('') + (n > 100 ? '<div class="s2">Showing 100 of ' + n + '. Search or filter to narrow it.</div>' : '') : '<div class="s2">No match' + (rF.mg.length || rF.eq.length || (rF.ty || []).length || rF.done ? ' with these filters' : '') + '.</div>') +
     (q ? resItem({ name: q }, cur, true) : '');
@@ -1982,7 +2053,7 @@ $('cexx').onclick = $('cexc').onclick = () => { cexDone = null; cexClose(); };
 $('cexs').onclick = () => {
   if (!cexEq) return msgPop('Pick the equipment first.');
   if (!cexMg.length) return msgPop('Pick at least one body part.');
-  const muscles = cexMg.join(', '), rm = cexMg[0].toLowerCase(), def = { name: cexName, equip: cexEq, muscles, rest_muscle: rm, types: ['isolation'], at: new Date().toISOString() };
+  const muscles = cexMg.join(', '), rm = cexMg[0].toLowerCase(), def = { id: xidFor(cexName), name: cexName, equip: cexEq, muscles, rest_muscle: rm, types: ['isolation'], at: new Date().toISOString() };
   if (!putJSON('custom_ex', P_.norm(cexName), def, { what: 'custom exercise' })) return;
   putSetting('pending_exercises', P_.norm(cexName), JSON.stringify({ name: cexName, at: def.at, wid: viewId, equip: cexEq, muscles, created: true }));
   const d = cexDone; cexDone = null; cexClose(); if (d) d(cexName);
@@ -2010,8 +2081,8 @@ function addMany(items) {
     const k = addKey(rScope); let list = readAdds(k); const added = [], unknown = [];
     items.forEach(it => {
       const c = catFind(it.name), to = c ? c.name : it.name.replace(/^./, x => x.toUpperCase());
-      if (cardsFor().some(x => P_.norm(x.canonical) === P_.norm(to)) || list.some(a => P_.norm(a.name) === P_.norm(to))) return;
-      list = list.concat([Object.assign({ name: to, at: new Date().toISOString() }, rScope === 'block' ? { from: viewId } : {})]); added.push(to);
+      if (cardsFor().some(x => sameEx(x.canonical, to)) || list.some(a => sameEx(a.name, to))) return;
+      list = list.concat([Object.assign({ id: exRef(to), name: to, at: new Date().toISOString() }, rScope === 'block' ? { from: viewId } : {})]); added.push(to);
       if (!c) { unknown.push(to); putSetting('pending_exercises', P_.norm(to), JSON.stringify({ name: to, at: new Date().toISOString(), wid: viewId, added: true, scope: rScope })); }
     });
     if (!added.length) return toast('Already in this workout.');
@@ -2023,8 +2094,8 @@ function addMany(items) {
 function pickAdd(name, custom) {
   try {
     const c = catFind(name), to = c ? c.name : name.replace(/^./, x => x.toUpperCase());
-    if (cardsFor().some(x => P_.norm(x.canonical) === P_.norm(to))) return toast(to + ' is already in this workout.');
-    const k = addKey(rScope), list = readAdds(k).concat([Object.assign({ name: to, at: new Date().toISOString() }, rScope === 'block' ? { from: viewId } : {})]);
+    if (cardsFor().some(x => sameEx(x.canonical, to))) return toast(to + ' is already in this workout.');
+    const k = addKey(rScope), list = readAdds(k).concat([Object.assign({ id: exRef(to), name: to, at: new Date().toISOString() }, rScope === 'block' ? { from: viewId } : {})]);
     if (!putJSON('adds', k, list, { what: 'added exercises' })) return;
     if (!c) putSetting('pending_exercises', P_.norm(to), JSON.stringify({ name: to, at: new Date().toISOString(), wid: viewId, added: true, scope: rScope }));
     closeRepl(); swapMemo = {}; sig = ''; applyState(S, true);
@@ -2039,12 +2110,12 @@ function openReplace(ex) {
   { const g = grpOf(catFind(ex.canonical) || { name: ex.canonical, muscles: ex.muscles, rest_muscle: ex.rest_muscle, equip: ex.equip }); rF = { mg: g ? [g] : [], eq: [], ty: [], done: false }; }
   $('rundo').style.display = ex.swappedFrom ? 'block' : 'none';
   if (ex.swappedFrom) $('rundo').textContent = 'Go back to ' + ex.swappedFrom;
-  const b = baseOf(ex), cur = curInfo(ex), cat = catalog(), excl = new Set([P_.norm(ex.canonical)].concat(cardsFor().map(c => P_.norm(c.canonical))));
-  const used = []; swapLog().forEach(x => { if (x.from === b.canonical && x.to && !excl.has(P_.norm(x.to)) && !used.some(u => P_.norm(u.name) === P_.norm(x.to)) && x.reason !== 'undo') used.push(catFind(x.to) || { name: x.to, muscles: '' }); });
-  if (ex.swappedFrom && !excl.has(P_.norm(b.canonical))) excl.add(P_.norm(b.canonical));
-  used.forEach(u => excl.add(P_.norm(u.name)));
+  const b = baseOf(ex), cur = curInfo(ex), cat = catalog(), excl = new Set([idOf(ex.canonical)].concat(cardsFor().map(c => idOf(c.canonical))));
+  const used = []; swapLog().forEach(x => { if (sameEx(x.from, b.canonical) && x.to && !excl.has(idOf(x.to)) && !used.some(u => sameEx(u.name, x.to)) && x.reason !== 'undo') used.push(catFind(x.to) || { name: x.to, muscles: '' }); });
+  if (ex.swappedFrom && !excl.has(idOf(b.canonical))) excl.add(idOf(b.canonical));
+  used.forEach(u => excl.add(idOf(u.name)));
   const iso = (ex.types || []).includes('isolation');
-  const same = cat.filter(c => !excl.has(P_.norm(c.name)) && related(c, cur))
+  const same = cat.filter(c => !excl.has(c.id || idOf(c.name)) && related(c, cur))
     .map(c => ({ c, sc: (c.rest_muscle === ex.rest_muscle ? 4 : 0) + (((c.types || []).includes('isolation')) === iso ? 2 : 0) + (c.mine ? 1 : 0) }))
     .sort((a, b) => b.sc - a.sc).slice(0, 4).map(x => x.c);
   $('rlist').innerHTML = (used.length ? '<label>You used before</label>' + used.slice(0, 4).map(c => resItem(c, cur)).join('') : '') +
@@ -2075,8 +2146,8 @@ $('rclose').onclick = closeRepl;
 async function pickReplace(name, custom) {
   if (!rReason) { $('rreason').scrollIntoView({ block: 'center' }); msgPop('Pick a reason first: Equipment busy, Pain or Preference. Then tap Replace again.'); return; }
   const ex = rEx, b = baseOf(ex), c = catFind(name) || { name: custom ? name.replace(/^./, x => x.toUpperCase()) : name, muscles: '' }, to = c.name;
-  if (P_.norm(to) === P_.norm(ex.canonical)) return toast('That is the current exercise.');
-  if (cardsFor().some(x => x !== ex && P_.norm(x.canonical) === P_.norm(to))) return msgPop(to + ' is already in this workout. The same exercise can\'t be in one workout twice, so pick a different one.');
+  if (sameEx(to, ex.canonical)) return toast('That is the current exercise.');
+  if (cardsFor().some(x => x !== ex && sameEx(x.canonical, to))) return msgPop(to + ' is already in this workout. The same exercise can\'t be in one workout twice, so pick a different one.');
   if (!related(c, curInfo(ex)) && !(await askBox({ title: 'Replace anyway?', body: to + (c.muscles ? ' works ' + c.muscles.toLowerCase() : ' has no muscle info') + ', not the same muscles as ' + ex.canonical + '.', ok: 'Replace' }))) return;
   const blk = blockOf(viewWeek());
   if (rScope === 'block' && !(b.types || []).includes('isolation') && !(await askBox({ title: 'Replace a main lift?', body: b.canonical + ' is a main lift, fixed for the block. Replace it with ' + to + ' for the rest of Block ' + blk + '?', ok: 'Replace' }))) return;
@@ -2091,10 +2162,10 @@ async function pickReplace(name, custom) {
   if (unknown) toast("Replaced it for now. I'll look it up and add the info, like a demo, later.", 7000);
 }
 function applySwap(b, to, scope, reason, was, custom) {
-  const blk = blockOf(viewWeek()), back = P_.norm(to) === P_.norm(b.canonical);
+  const blk = blockOf(viewWeek()), back = sameEx(to, b.canonical);
   if (scope === 'block') { if (back) putSetting(b.canonical, 'bswap:B' + blk, ''); else if (!putJSON(b.canonical, 'bswap:B' + blk, { to, from: viewId }, { what: 'swap' })) return; if (getSetting(b.canonical, 'swap:' + viewId)) putSetting(b.canonical, 'swap:' + viewId, ''); }
   else putSetting(b.canonical, 'swap:' + viewId, back && !swapInfo(b) ? '' : to);
-  putJSON('swaps', 's' + Date.now().toString(36), (Object.assign({ at: new Date().toISOString(), wid: viewId, block: blk, from: b.canonical, was, to, scope, reason }, custom ? { custom: true, pending: 'pending_exercises' } : {})));
+  putJSON('swaps', 's' + Date.now().toString(36), (Object.assign({ at: new Date().toISOString(), wid: viewId, block: blk, from: b.canonical, was, to, from_id: exRef(b.canonical), to_id: exRef(to), scope, reason }, custom ? { custom: true, pending: 'pending_exercises' } : {})));
   swapMemo = {}; sig = ''; applyState(S, true);
 }
 $('rundo').onclick = async () => {
@@ -2146,7 +2217,7 @@ $('hist').addEventListener('click', e => { if (e.target.id === 'hist') closeHist
 // ---------- Render ----------
 function btnLabel(ex) {
   const t = getT();
-  if (ex.single && t && t.firstSide && P_.norm(t.exercise) === P_.norm(ex.canonical)) return isStretch(ex) ? 'Second side done: log hold' : 'Second side done: log set';
+  if (ex.single && t && t.firstSide && sameEx(t.exercise, ex.canonical)) return isStretch(ex) ? 'Second side done: log hold' : 'Second side done: log set';
   return ex.single ? (isStretch(ex) ? 'First side done' : 'First side done') : (isStretch(ex) ? 'Hold done' : 'Set done');
 }
 const cnClosed = () => jget('coach_cn_closed', []);
@@ -2160,7 +2231,8 @@ const cnOpen = ex => { const m = jget(cnKey(), {}); if (Object.prototype.hasOwnP
 function everDone(ex) {
   const ks = new Set(keysOf(ex)); const add = n => { if (!n) return; ks.add(P_.norm(n)); const c = catFind(n); if (c) { ks.add(P_.norm(c.name)); (c.aliases || []).forEach(x => ks.add(P_.norm(x))); } };
   add(ex.canonical); add(ex.name); add(ex.swappedFrom); if (ex.base) { add(ex.base.canonical); add(ex.base.name); (ex.base.match_keys || []).forEach(k => ks.add(k)); }
-  return viewRows(false, true).some(r => ks.has(P_.norm(r.exercise)) && widOf(r) !== viewId);
+  const ids = new Set([ex.canonical, ex.name, ex.swappedFrom, ex.base && ex.base.canonical].filter(Boolean).map(idOf));
+  return viewRows(false, true).some(r => (ks.has(P_.norm(r.exercise)) || ids.has(idOf(r.exercise))) && widOf(r) !== viewId);
 }
 function gymBind(main) {
   const sel = main.querySelector('#gymsel'); if (sel) sel.onchange = () => pickGym(sel.value);
@@ -2419,8 +2491,8 @@ async function finishWorkout(asked) {
   const t = getT(); if (t) { t.hidden = true; setT(t); }
   try { // show this workout in the order it was actually done (first logged set of each exercise); this workout only
     const cs = cardsFor(), first = ex => { const t = rowsFor(ex, true).map(tsOf).filter(Boolean); return t.length ? Math.min.apply(null, t) : Infinity; };
-    const ord = cs.map((c, i) => ({ n: c.canonical, f: first(c), i })).sort((a, b) => a.f - b.f || a.i - b.i).map(x => x.n);
-    if (ord.join('|') !== cs.map(c => c.canonical).join('|')) putJSON('order', dayKeyOf(), ord, { shrink: true, what: 'exercise order' });
+    const ord = cs.map((c, i) => ({ n: c.canonical, f: first(c), i })).sort((a, b) => a.f - b.f || a.i - b.i).map(x => exRef(x.n));
+    if (ord.join('|') !== cs.map(c => exRef(c.canonical)).join('|')) putJSON('order', dayKeyOf(), ord, { shrink: true, what: 'exercise order' });
   } catch (e) { console.warn('reorder', e); }
   LS.removeItem(WSK());
   sig = ''; applyState(S, true); endQuoteShow();
@@ -2506,7 +2578,7 @@ async function editSetup(i) {
 }
 function applyState(st, initial) {
   if (st && st.profile && st.profile !== P) return; // v142: never show or sync another profile's data
-  S = st; S.rows = S.rows || []; try { syncProfileFromBackend(); } catch (e) {} LIB = P_.parseLibrary(st.library); RAWDAYS = oneArmDays(P_.enrich(P_.parseProgram(st.program), LIB)); spanMemo = null; blockDayMemo = {}; days = daysFor(viewId ? viewWeek() : 1); swapMemo = {};
+  S = st; S.rows = S.rows || []; try { syncProfileFromBackend(); } catch (e) {} LIB = libIds(P_.parseLibrary(st.library)); xMemo = null; RAWDAYS = oneArmDays(P_.enrich(P_.parseProgram(st.program), LIB)); spanMemo = null; blockDayMemo = {}; days = daysFor(viewId ? viewWeek() : 1); swapMemo = {};
   if (!layerOpen('settings')) { $('settings').style.display = 'none'; $('app').style.display = 'block'; }
   const ls = localSet(); if (migrateKeys(ls)) jset(SK(), ls);
   if (S.settings) migrateKeys(S.settings);
@@ -3098,7 +3170,7 @@ function restNotify(t) {
       if (Notification.permission !== 'granted') return;
       const at = new Date(end).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
       navigator.serviceWorker.ready.then(reg => {
-        reg.showNotification(t.exercise || 'Rest', { tag: 'coach-rest', body: 'Rest ends ' + at + (t.next ? ' · ' + t.next : ''), silent: true, renotify: false, icon: 'icon-192.png' }).catch(() => {});
+        reg.showNotification(dispName(t.exercise) || 'Rest', { tag: 'coach-rest', body: 'Rest ends ' + at + (t.next ? ' · ' + t.next : ''), silent: true, renotify: false, icon: 'icon-192.png' }).catch(() => {});
         clearTimeout(notifTimer);
         const over = { tag: 'coach-rest', body: 'Rest is over. ' + (t.next || ''), renotify: true, vibrate: [200, 100, 200], icon: 'icon-192.png' };
         const warn = { tag: 'coach-rest', body: '10 seconds left. ' + (t.next || ''), renotify: true, vibrate: [300, 150, 300, 150, 300], icon: 'icon-192.png', requireInteraction: false };
@@ -3127,7 +3199,7 @@ function nextTarget(name) {
     const planN = coachWarm(ex).length, loggedN = warmRowsToday(ex).length;
     if (planN && loggedN < planN) return { target: Math.max(MIN_REST, wu), next: 'next: ' + ex.canonical + ' warm-up' };
   }
-  const idx = list.findIndex(x => P_.norm(x.canonical) === P_.norm(ex.canonical));
+  const idx = list.findIndex(x => sameEx(x.canonical, ex.canonical));
   const done = idx >= 0 ? rowsFor(ex, true).length : 0;
   if (idx < 0 || done < plannedCount(ex)) return { target: Math.max(MIN_REST, normal), next: idx < 0 ? '' : 'next: ' + ex.canonical + ' set ' + (done + 1) };
   const nx = nextUp(ex);
@@ -3199,14 +3271,14 @@ function tick() {
   if (t && sec * 1000 > TIMER_MAX) LS.removeItem(TKEY());
   if (!t || t.hidden || sec * 1000 > TIMER_MAX) { idleBar(); el.className = 'idle'; timerBar(true); return; }
   timerBar(true); $('tt').textContent = fmt(sec); $('ttg').textContent = tgtTxt(t.target);
-  { const nl = t.firstSide ? 'Since first side of ' + t.exercise : nextLine(t.next), m = /^Next: (.*)$/.exec(nl); const k = m ? '<b>Next:</b> ' + esc(m[1]) : esc(nl); if ($('tex').innerHTML !== k) $('tex').innerHTML = k; }
+  { const nl = t.firstSide ? 'Since first side of ' + dispName(t.exercise) : nextLine(t.next), m = /^Next: (.*)$/.exec(nl); const k = m ? '<b>Next:</b> ' + esc(m[1]) : esc(nl); if ($('tex').innerHTML !== k) $('tex').innerHTML = k; }
   const left = t.target - sec, whole = Math.floor(sec), fl = left > 0 && left <= 10 ? ' flash' : '';
   el.className = (sec <= t.target ? 'under' : 'over') + fl;
   const fs = $('ftimer'); if (fs) { fs.textContent = 'Rest ' + fmt(sec) + ' / ' + fmt(t.target); fs.className = (sec <= t.target ? 'under' : 'over') + fl; }
   if (left > 0 && left <= 10 && whole !== lastBeep && document.visibilityState === 'visible') { lastBeep = whole; beep(left <= 1); if (navigator.vibrate) { try { navigator.vibrate(left <= 1 ? 400 : 80); } catch (e) {} } }
 }
 setInterval(tick, 250);
-function markActive() { const t = getT(); cardsFor().forEach((ex, i) => { const c = $('c' + i); if (c) c.classList.toggle('active', !!t && !t.hidden && P_.norm(ex.canonical) === P_.norm(t.exercise)); }); }
+function markActive() { const t = getT(); cardsFor().forEach((ex, i) => { const c = $('c' + i); if (c) c.classList.toggle('active', !!t && !t.hidden && sameEx(ex.canonical, t.exercise)); }); }
 $('tclear').onclick = () => { const t = getT(); if (t) { t.hidden = true; setT(t); } };
 if ($('tundo')) $('tundo').onclick = () => { // v131: the top-bar undo button is gone (Jack, Nov 3); delete a set from its editor
   const today = viewRows().filter(r => r.date === S.today);
@@ -3236,15 +3308,15 @@ function lpBind(main) {
 }
 async function setMenu(sid) {
   const r = viewRows(true).find(x => x.set_id === sid); if (!r) return;
-  if (await askBox({ title: 'Set options', body: r.exercise + ': ' + setTxt(r), ok: 'Delete set', cancel: 'Cancel', danger: true, outside: true })) askDelete(sid);
+  if (await askBox({ title: 'Set options', body: dispName(r.exercise) + ': ' + setTxt(r), ok: 'Delete set', cancel: 'Cancel', danger: true, outside: true })) askDelete(sid);
 }
 async function askDelete(sid) {
   const r = viewRows(true).find(x => x.set_id === sid); if (!r) return;
-  if (await askBox({ title: 'Are you sure you want to delete this set?', body: r.exercise + ': ' + setTxt(r), ok: 'Yes', cancel: 'No', danger: true, outside: true })) deleteSet(sid, false);
+  if (await askBox({ title: 'Are you sure you want to delete this set?', body: dispName(r.exercise) + ': ' + setTxt(r), ok: 'Yes', cancel: 'No', danger: true, outside: true })) deleteSet(sid, false);
 }
 async function deleteSet(sid, ask) {
   const r = viewRows(true).find(x => x.set_id === sid); if (!r) return;
-  if (ask && !(await askBox({ title: 'Remove this set?', body: r.exercise + ' ' + setTxt(r), ok: 'Remove', danger: true }))) return;
+  if (ask && !(await askBox({ title: 'Remove this set?', body: dispName(r.exercise) + ' ' + setTxt(r), ok: 'Remove', danger: true }))) return;
   const q = getQ(), pi = q.findIndex(x => x.action === 'log' && x.set.set_id === sid);
   if (pi >= 0) { q.splice(pi, 1); setQ(q.filter(x => !(x.action === 'edit' && x.set_id === sid))); }
   else { setQ(q.filter(x => !(x.action === 'edit' && x.set_id === sid))); enqueue({ action: 'undo', set_id: sid }); }
@@ -3319,7 +3391,7 @@ function setDone(i) {
   audio(); // unlock audio on a user tap (needed on iPhone and Chrome)
   const ex = cardsFor()[i], now = Date.now(), t = getT();
   if (editOn()) { restSnap = null; prevRest = null; openForm(i, editTs()); return; } // v178: edit mode never touches the rest timer or the workout time
-  const same = t && P_.norm(t.exercise) === P_.norm(ex.canonical);
+  const same = t && sameEx(t.exercise, ex.canonical);
   restSnap = t && !t.hidden && !t.firstSide ? Object.assign({}, t) : null; // kept so Cancel can put the running rest back untouched
   if (isStretch(ex)) { prevRest = t && !t.hidden ? (now - t.start) / 1000 : null; if (t && !t.hidden) { t.hidden = true; setT(t); } openForm(i, now); return; }
   // Single-arm lifts log like any set: one tap opens the form with both sides' reps (no half-step or between-sides timer).
@@ -3842,7 +3914,7 @@ function snapshotWeek(s, w) {
       const cs = cardsFor().filter(ex => !isStretch(ex) || true);
       out.days.push(d);
       out.week[d] = { title: days[d].title || '', wb: (days[d].wblock || []).map(r => ({ name: r.canonical || r.name, details: r.details || '' })),
-        slots: cs.map(ex => ({ name: ex.canonical, details: oneLine(ex.details || '') })) };
+        slots: cs.map(ex => ({ id: exRef(ex.canonical), name: ex.canonical, details: oneLine(ex.details || '') })) };
     });
   } finally { viewId = sv.viewId; dayKey = sv.dayKey; days = sv.days; swapMemo = {}; }
   return out;
@@ -4116,7 +4188,7 @@ function boardScreen() {
     const sl = x.slots || [];
     h += sl.length ? '<ol class="bpslots">' + sl.map((s, i) => {
       const ag = s.name ? aggravates(s.name, am) : null;
-      return '<li class="bpslot" data-i="' + i + '"><div class="bpsh"><span class="grip" aria-label="Drag to reorder">&#8801;</span><div class="bpsm">' + (s.name ? '<button type="button" class="bpsn" data-bp="srep:' + i + '"><b>' + esc(s.name) + '</b></button><button type="button" class="bpsd" data-bp="sdet:' + i + '">' + esc(s.details || defDetails(s.name)) + '</button>' : '<button type="button" class="bpchoose" data-bp="srep:' + i + '">Choose an exercise' + (s.muscle ? ' (' + esc(s.muscle) + ')' : '') + '</button>') +
+      return '<li class="bpslot" data-i="' + i + '"><div class="bpsh"><span class="grip" aria-label="Drag to reorder">&#8801;</span><div class="bpsm">' + (s.name ? '<button type="button" class="bpsn" data-bp="srep:' + i + '"><b>' + esc(dispName(s.name)) + '</b></button><button type="button" class="bpsd" data-bp="sdet:' + i + '">' + esc(s.details || defDetails(s.name)) + '</button>' : '<button type="button" class="bpchoose" data-bp="srep:' + i + '">Choose an exercise' + (s.muscle ? ' (' + esc(s.muscle) + ')' : '') + '</button>') +
         (s.why ? '<div class="warn">' + esc(s.why) + '</div>' : '') + (ag ? '<div class="warn">&#9888; May aggravate: ' + esc(ag) + '</div>' : '') + '</div></div>' +
         '<div class="bpsa"><button type="button" data-bp="sdel:' + i + '" aria-label="Remove">&times;</button></div></li>';
     }).join('') + '</ol>' : bpNote('No exercises on ' + DAYN(bpDay) + ' yet.');
@@ -4188,7 +4260,7 @@ function tplById(id) { return tplList().find(t => t.id === id) || PUBLISHED_TEMP
 function tplPrevScreen(a) {
   const t = tplById(a.id); if (!t) return { title: 'Template', html: bpNote('This template is gone.') };
   let h = '<h4 class="bpname">' + esc(t.name) + '</h4>' + (t.origin === 'published' ? '<div class="s2">By ' + esc(t.author || '') + '</div><div class="s2 bpurl"><a href="' + esc(t.sourceUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(t.sourceUrl) + '</a></div>' : '<div class="s2">Saved by you' + (t.createdAt ? ' on ' + esc(fmtDay(t.createdAt)) : '') + '</div>');
-  h += (t.days || []).map(d => { const x = t.week[d] || {}; return '<div class="bpcard"><b>' + DAYN(d) + (x.title ? ': ' + esc(x.title) : '') + '</b><ol>' + (x.slots || []).map(s => '<li>' + esc(s.name) + ' <span class="s2">' + esc(s.details || '') + '</span></li>').join('') + '</ol></div>'; }).join('');
+  h += (t.days || []).map(d => { const x = t.week[d] || {}; return '<div class="bpcard"><b>' + DAYN(d) + (x.title ? ': ' + esc(x.title) : '') + '</b><ol>' + (x.slots || []).map(s => '<li>' + esc(dispName(s.name)) + ' <span class="s2">' + esc(s.details || '') + '</span></li>').join('') + '</ol></div>'; }).join('');
   h += bpBtn('tuse:' + esc(t.id), 'Use this template');
   if (t.origin !== 'published') h += '<div class="bprow">' + bpBtn('tren:' + esc(t.id), 'Rename', 'sec') + bpBtn('tdel:' + esc(t.id), 'Delete', 'sec') + '</div>';
   return { title: 'Template preview', html: h };
@@ -4197,7 +4269,7 @@ async function saveTemplateFrom(wk, suggestName) {
   const name = await askBox({ title: 'Save as template', body: 'Name this template. It saves one week (days and exercises), not the whole block.', input: 'Template name', value: suggestName || '', ok: 'Save template' });
   if (name == null) return; const nm = oneLine(name); if (!nm) return toast('A template needs a name.');
   const t = { id: bid('t'), name: nm, origin: 'user_saved', days: wk.days, week: {}, dayCount: wk.days.length, createdAt: new Date().toISOString() };
-  wk.days.forEach(d => { const x = wk.week[d] || {}; t.week[d] = { title: x.title || '', wb: x.wb || [], slots: (x.slots || []).filter(s => s.name).map(s => ({ name: s.name, details: s.details || '' })) }; });
+  wk.days.forEach(d => { const x = wk.week[d] || {}; t.week[d] = { title: x.title || '', wb: x.wb || [], slots: (x.slots || []).filter(s => s.name).map(s => ({ id: s.id || exRef(s.name), name: s.name, details: s.details || '' })) }; });
   if (putJSON('tpl', t.id, t, { what: 'template' })) toast('Saved "' + nm + '" to your templates.');
 }
 // ----- Ailments page -----
@@ -4362,7 +4434,7 @@ async function bpPicked(items) {
   if (bad.length && !(await askBox({ title: 'This may aggravate ' + bad[0][1], body: bad.map(x => x[0]).join(', ') + (bad.length > 1 ? ' may' : ' may') + ' aggravate ' + bad.map(x => x[1]).filter((v, i, a) => a.indexOf(v) === i).join(' and ') + '. Add it anyway?', ok: 'Add it anyway' }))) return;
   const sl = slotsOf(d, c0.day);
   if (c0.mode === 'rep') { const s = sl[c0.i]; if (s) { const prevName = s.name; s.name = names[0]; if (!s.muscle) s.muscle = grpOf(catFind(names[0]) || { name: names[0] }); if (!prevName || !s.details) s.details = defDetails(names[0], (d.priorities || {})[s.muscle] === 'emph'); delete s.why; } }
-  else names.forEach(n => { if (!sl.some(s => P_.norm(s.name) === P_.norm(n))) sl.push({ name: n, muscle: grpOf(catFind(n) || { name: n }), details: defDetails(n) }); });
+  else names.forEach(n => { if (!sl.some(s => sameEx(s.name, n))) sl.push({ id: exRef(n), name: n, muscle: grpOf(catFind(n) || { name: n }), details: defDetails(n) }); });
   saveDraft(d); closeRepl(); bpRender();
 }
 async function boardMenu() {
