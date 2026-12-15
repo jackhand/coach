@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 183; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v183: you can rename any exercise yourself from its menu (Rename, plus Reset to original name once renamed). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 184; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -1905,7 +1905,7 @@ function openMenu(i, btn) {
   $('mskip').textContent = +dayVal(menuEx, 'skip') > 0 ? 'Undo skip sets' : 'Skip sets';
   $('mrepl').style.display = canLog() || !wStatus()[viewId] ? 'block' : 'none';
   $('mpainb').style.display = logged ? 'block' : 'none'; // v179: hidden when there are no logged sets yet
-  { const xi = exInfo(idOf(menuEx.canonical)); $('mren').style.display = xi ? 'block' : 'none'; $('mrenr').style.display = xi && xi.renamed ? 'block' : 'none'; } // v183: Reset shows only after a rename
+  { const xi = exInfo(idOf(menuEx.canonical)); $('mren').style.display = xi ? 'block' : 'none'; } // v184: Rename only (no reset; a changed name is the name)
   $('mdel').style.display = days[dayKey] ? 'block' : 'none'; // v179: hidden on an unplanned day
   $('mpainb').innerHTML = 'Joint pain' + (p ? ' <span class="on">' + esc(p) + '</span>' : '');
   const mm = methodable(menuEx); $('mmatch').style.display = mm ? 'block' : 'none';
@@ -1931,11 +1931,10 @@ $('mdset').onclick = () => { // removes one unlogged planned set; logged sets ar
   removePlanned(ex.canonical);
 };
 // ---------- v183: Rename exercise (exercise menu) ----------
-function exInfo(id) { // what Rename and Reset need: current name, the default to reset to, and whether it is renamed now
+function exInfo(id) { // what Rename needs: the exercise's current name and whether it is one of his created exercises
   const c = id && catalog().find(x => x.id === id); if (!c) return null;
-  if (c.created) { const d = customDefs().find(x => (x.id || xidFor(x.name)) === id); if (!d) return null; const born = d.born || d.name; return { id, custom: true, name: c.name, orig: born, renamed: P_.norm(c.name) !== P_.norm(born) }; }
-  const r = userRenameRows().find(x => x.id === id), orig = (r && r.d) || c.name;
-  return { id, custom: false, name: c.name, orig, renamed: !!r && P_.norm(c.name) !== P_.norm(orig) };
+  if (c.created) { const d = customDefs().find(x => (x.id || xidFor(x.name)) === id); if (!d) return null; return { id, custom: true, name: c.name }; }
+  return { id, custom: false, name: c.name };
 }
 function renameCheck(id, raw) { // { name } when fine, { err } with the text to show
   const name = oneLine(String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]/g, ' ')), k = P_.norm(name);
@@ -1949,20 +1948,19 @@ function renameCheck(id, raw) { // { name } when fine, { err } with the text to 
   if (fid) return { err: 'That was an earlier name of "' + (nameOf(fid) || 'another exercise') + '".' };
   return { name };
 }
-function renameExercise(id, name) { // saves the new name (or the default again) and refreshes. Never touches logged sets.
+function renameExercise(id, name) { // saves the new name (any name, including an earlier one of this exercise) and refreshes. Never touches logged sets.
   const xi = exInfo(id); if (!xi) return false;
-  const uniq = (a, nm) => a.filter((x, i) => x && P_.norm(x) !== P_.norm(nm) && a.findIndex(y => P_.norm(y) === P_.norm(x)) === i), back = P_.norm(name) === P_.norm(xi.orig), nm = back ? xi.orig : name;
+  const uniq = (a, nm) => a.filter((x, i) => x && P_.norm(x) !== P_.norm(nm) && a.findIndex(y => P_.norm(y) === P_.norm(x)) === i), nm = name;
   if (xi.custom) {
     const all = Object.assign({}, (S && S.settings && S.settings.custom_ex) || {}, pendingSet().custom_ex || {}, localSet().custom_ex || {});
     const ent = Object.keys(all).map(k => { try { return [k, JSON.parse(all[k])]; } catch (e) { return null; } }).filter(x => x && x[1] && x[1].name && (x[1].id || xidFor(x[1].name)) === id)[0];
     if (!ent) return false;
-    const key = ent[0], d = ent[1], nd = Object.assign({}, d, { id, name: nm, born: d.born || d.name, former: uniq((d.former || []).concat(d.name), nm) });
+    const key = ent[0], d = ent[1], nd = Object.assign({}, d, { id, name: nm, former: uniq((d.former || []).concat(d.name), nm) });
     if (!putJSON('custom_ex', key, nd, { what: 'custom exercise' })) return false;
     try { const pv = getSettingRaw('pending_exercises', key); if (pv) { const po = JSON.parse(pv); if (po && po.name) { po.name = nm; putSetting('pending_exercises', key, JSON.stringify(po)); } } } catch (e) {} // Coach's queue shows the current name
   } else {
     const r = userRenameRows().find(x => x.id === id), fm = uniq(((r && r.f) || []).concat(xi.name), nm);
-    if (back && !fm.length) putSetting('ex_rename', id, '');
-    else if (!putJSON('ex_rename', id, { n: nm, d: xi.orig, f: fm }, { what: 'exercise name' })) return false;
+    if (!putJSON('ex_rename', id, { n: nm, f: fm }, { what: 'exercise name' })) return false;
   }
   sig = ''; applyState(S, false); return true;
 }
@@ -1972,7 +1970,6 @@ $('mren').onclick = async () => {
   if (v == null) return; const r = renameCheck(id, v); if (r.err || r.name === xi.name) return;
   renameExercise(id, r.name);
 };
-$('mrenr').onclick = () => { const ex = menuEx; closeMenu(); const xi = exInfo(idOf(ex.canonical)); if (xi && xi.renamed) renameExercise(xi.id, xi.orig); };
 $('mnote').onclick = async () => { const ex = menuEx; closeMenu(); const v = await askBox({ title: 'Note for today', body: ex.canonical, input: 'How it went, machine taken, etc.', rows: 6, grow: true, value: dayVal(ex, 'note') || '', ok: 'Save' }); if (v != null) { setDayVal(ex, 'note', v.trim()); } };
 $('mpainb').onclick = async () => {
   const ex = menuEx; closeMenu(); const cur = dayVal(ex, 'pain') || 'none';

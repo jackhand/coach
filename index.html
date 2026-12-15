@@ -544,7 +544,6 @@ body.dragmode #bpb{overscroll-behavior:none}
   <button type="button" class="mi" id="mnote">New note</button>
   <button type="button" class="mi" id="mrepl">Replace</button>
   <button type="button" class="mi" id="mren">Rename</button>
-  <button type="button" class="mi" id="mrenr">Reset to original name</button>
   <button type="button" class="mi" id="mpainb">Joint pain</button>
   <button type="button" class="mi" id="madd">Add set</button>
   <button type="button" class="mi" id="mskip">Skip sets</button>
@@ -627,8 +626,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=183"></script>
-<script src="exlist.js?v=183"></script>
-<script src="app.js?v=183"></script>
+<script src="parse.js?v=184"></script>
+<script src="exlist.js?v=184"></script>
+<script src="app.js?v=184"></script>
 </body>
 </html>

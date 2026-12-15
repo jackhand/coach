@@ -1,6 +1,6 @@
 // Coach service worker: caches the app shell only. Backend data is never cached here.
-const CACHE = 'coach-shell-v183';
-const SHELL = ['./', 'index.html', 'app.js?v=183', 'parse.js?v=183', 'exlist.js?v=183', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const CACHE = 'coach-shell-v184';
+const SHELL = ['./', 'index.html', 'app.js?v=184', 'parse.js?v=184', 'exlist.js?v=184', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
