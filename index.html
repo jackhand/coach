@@ -250,7 +250,7 @@ details.cn>summary{cursor:pointer;list-style:none;display:flex;align-items:cente
 #askw{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.6);display:none;align-items:flex-end}#askw.open{display:flex}
 #askw .in{position:relative;background:var(--card);width:100%;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
 #askx{position:absolute;top:8px;right:10px;background:none;border:0;color:var(--mut);font-size:28px;line-height:1;padding:6px 10px;min-width:44px;min-height:44px}
-#askh{margin:8px 44px 8px 0;font-size:20px}#askt{margin:0 0 12px;font-size:16px;line-height:1.45;color:var(--mut)}#aski{margin:0 0 4px}#asky{margin-bottom:8px}
+#askh{margin:8px 44px 8px 0;font-size:20px}#askt{margin:0 0 12px;font-size:16px;line-height:1.45;color:var(--mut)}#aski{margin:0 0 4px}#aske{margin:0 0 8px;font-size:14px;color:var(--red)}#asky{margin-bottom:8px}
 #asky.dng{background:#c62828;color:#fff}
 #gpkw{position:fixed;inset:0;z-index:138;background:rgba(0,0,0,.7);display:none}#gpkw.open{display:flex}
 /* v110: every window sits centered with its close X at the top right */
@@ -543,6 +543,8 @@ body.dragmode #bpb{overscroll-behavior:none}
   <h3 id="mh" hidden></h3>
   <button type="button" class="mi" id="mnote">New note</button>
   <button type="button" class="mi" id="mrepl">Replace</button>
+  <button type="button" class="mi" id="mren">Rename</button>
+  <button type="button" class="mi" id="mrenr">Reset to original name</button>
   <button type="button" class="mi" id="mpainb">Joint pain</button>
   <button type="button" class="mi" id="madd">Add set</button>
   <button type="button" class="mi" id="mskip">Skip sets</button>
@@ -569,7 +571,7 @@ body.dragmode #bpb{overscroll-behavior:none}
 <div id="calw"><div class="in"><button type="button" class="xc" id="calclose" aria-label="Close">&times;</button><h3>Block calendar</h3><div id="calnow" class="calnow"></div><div id="calb"></div></div></div>
 <div id="delw" role="dialog" aria-modal="true"><div class="in"><button type="button" id="delx" aria-label="Close">&times;</button><h3 id="delh"></h3><p id="delt">Are you sure? This will delete it from the entire rest of the block. If you just want to delete it from this workout, just skip it.</p><button type="button" class="btn" id="dely">Delete</button><button type="button" class="btn sec" id="deln">Cancel</button></div></div>
 <div id="redow" role="dialog" aria-modal="true"><div class="in"><button type="button" id="redox" aria-label="Close">&times;</button><h3 id="redoh"></h3><p id="redot"></p><button type="button" class="btn" id="redoy">Redo</button><button type="button" class="btn sec" id="redon">Cancel</button></div></div>
-<div id="askw" role="dialog" aria-modal="true"><div class="in"><button type="button" id="askx" aria-label="Close">&times;</button><h3 id="askh"></h3><p id="askt"></p><textarea id="aski" rows="3" hidden></textarea><button type="button" class="btn" id="asky">OK</button><button type="button" class="btn sec" id="askn">Cancel</button></div></div>
+<div id="askw" role="dialog" aria-modal="true"><div class="in"><button type="button" id="askx" aria-label="Close">&times;</button><h3 id="askh"></h3><p id="askt"></p><textarea id="aski" rows="3" hidden></textarea><p id="aske" hidden></p><button type="button" class="btn" id="asky">OK</button><button type="button" class="btn sec" id="askn">Cancel</button></div></div>
 <div id="wmw"><div class="in"><button type="button" class="xc" id="wmclose" aria-label="Close">&times;</button><h3 id="wmh"></h3><div id="wml"></div></div></div>
 <div id="rstw" role="dialog" aria-modal="true"><div class="in"><button type="button" id="rstx" aria-label="Close">&times;</button><h3>Reset this workout?</h3><p id="rstt"></p><button type="button" class="btn" id="rsty">Reset</button><button type="button" class="btn sec" id="rstn">Cancel</button></div></div>
 <div id="cexw" role="dialog" aria-modal="true"><div class="in"><button type="button" class="xc" id="cexx" aria-label="Close">&times;</button><h3 id="cexh">New exercise</h3><p class="s2" id="cext">Pick the equipment and the body part so Coach can classify it, keep its history right and find a demo.</p>
@@ -625,8 +627,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=182"></script>
-<script src="exlist.js?v=182"></script>
-<script src="app.js?v=182"></script>
+<script src="parse.js?v=183"></script>
+<script src="exlist.js?v=183"></script>
+<script src="app.js?v=183"></script>
 </body>
 </html>

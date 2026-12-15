@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 182; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 183; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v183: you can rename any exercise yourself from its menu (Rename, plus Reset to original name once renamed). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -57,10 +57,10 @@ function askOpen(o, res) {
     $('askh').textContent = o.title || ''; $('askt').textContent = o.body || ''; $('askt').hidden = !o.body;
     inp.hidden = o.input == null && o.value == null; inp.value = o.value || ''; inp.placeholder = o.input || '';
     inp.rows = o.rows || 3; inp.style.height = ''; // v149: askBox({rows, grow}) sizes the text box; grow = it gets taller as Jack types (up to about half the screen)
-    const grow = () => { if (!o.grow) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight + 2, Math.round(innerHeight * 0.5)) + 'px'; }; inp.oninput = o.grow ? grow : null;
+    const grow = () => { if (!o.grow) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight + 2, Math.round(innerHeight * 0.5)) + 'px'; }; inp.oninput = () => { if (o.grow) grow(); $('aske').hidden = true; }; $('aske').hidden = true; // v183: o.check(value) returns an error text to show under the box (the window stays open) or ''
     $('asky').textContent = o.ok || 'OK'; $('askn').textContent = o.cancel || 'Cancel'; $('asky').classList.toggle('dng', !!o.danger);
     const fin = v => { if (done) return; done = true; w.classList.remove('open'); popLayer('ask'); res(v); };
-    $('asky').onclick = () => fin(inp.hidden ? true : inp.value); $('askn').onclick = $('askx').onclick = () => fin(inp.hidden ? false : null);
+    $('asky').onclick = () => { if (o.check && !inp.hidden) { const er = o.check(inp.value); if (er) { $('aske').textContent = er; $('aske').hidden = false; return; } } fin(inp.hidden ? true : inp.value); }; $('askn').onclick = $('askx').onclick = () => fin(inp.hidden ? false : null);
     w.onclick = o.outside ? (e => { if (e.target === w) fin(inp.hidden ? false : null); }) : null; // v148: tapping outside the window cancels (when asked)
     w.classList.add('open'); pushLayer('ask', () => { if (!done) { done = true; w.classList.remove('open'); res(inp.hidden ? false : null); } });
     if (!inp.hidden) setTimeout(() => { grow(); inp.focus({ preventScroll: true }); }, 50);
@@ -566,7 +566,25 @@ const xidBorn = n => 'ex:' + EXH(P_.norm(n));
 // The one place to rename an exercise: born = the name its ID came from (never change it), name = what Jack sees, aliases = extra search words.
 const EX_RENAME = [{ born: 'Machine chest fly', name: 'Machine chest fly (butterfly)', aliases: ['pec deck', 'butterfly', 'butterfly machine'] }];
 const EX_NAMES = {}, EX_FORMER = {}, EX_ADDAL = {}, EX_BYNAME = {};
-EX_RENAME.forEach(r => { const id = xidBorn(r.born); EX_NAMES[id] = r.name; EX_FORMER[id] = [r.born]; EX_ADDAL[id] = r.aliases || []; EX_BYNAME[P_.norm(r.name)] = id; });
+// v183 (Jack, Dec 15, 2026): he can rename any exercise from its menu. Per profile (settings tab of that profile), scope 'ex_rename', key = the exercise ID,
+// value {n: name now, d: the app's default name, f: earlier names}. Merged over EX_RENAME below. A created exercise keeps its custom_ex key and ID; its record gets
+// name (shown), born (first name) and former (earlier names). Past logged sets are never rewritten: old names resolve to the ID through the former names.
+function userRenameRows() {
+  const out = [];
+  settingKeys('ex_rename').forEach(id => { if (!isXid(id)) return; const v = getSettingRaw('ex_rename', id); if (!v) return; let o = null; try { o = JSON.parse(v); } catch (e) {} if (o && typeof o.n === 'string' && o.n) out.push({ id, n: o.n, d: typeof o.d === 'string' ? o.d : '', f: Array.isArray(o.f) ? o.f.filter(x => typeof x === 'string' && x) : [] }); });
+  return out;
+}
+function exBuild(withUser) {
+  [EX_NAMES, EX_FORMER, EX_ADDAL, EX_BYNAME].forEach(o => Object.keys(o).forEach(k => { delete o[k]; }));
+  EX_RENAME.forEach(r => { const id = xidBorn(r.born); EX_NAMES[id] = r.name; EX_FORMER[id] = [r.born]; EX_ADDAL[id] = r.aliases || []; EX_BYNAME[P_.norm(r.name)] = id; });
+  if (!withUser) return;
+  const uniq = (a, nm) => a.filter((x, i) => x && P_.norm(x) !== P_.norm(nm) && a.findIndex(y => P_.norm(y) === P_.norm(x)) === i);
+  try {
+    userRenameRows().forEach(r => { const fm = uniq([].concat(EX_FORMER[r.id] || [], r.d ? [r.d] : [], r.f), r.n); EX_NAMES[r.id] = r.n; EX_FORMER[r.id] = fm; EX_BYNAME[P_.norm(r.n)] = r.id; fm.forEach(x => { EX_BYNAME[P_.norm(x)] = r.id; }); });
+    customDefs().forEach(c => { if (!c.id || !Array.isArray(c.former)) return; const fm = uniq(c.former, c.name); if (!fm.length) return; EX_FORMER[c.id] = fm; EX_BYNAME[P_.norm(c.name)] = c.id; fm.forEach(x => { EX_BYNAME[P_.norm(x)] = c.id; }); });
+  } catch (e) { console.warn('renames', e); }
+}
+exBuild(false);
 const xidFor = n => EX_BYNAME[P_.norm(n)] || xidBorn(n);
 let xMemo = null;
 function exTable() {
@@ -593,7 +611,7 @@ const nameOf = id => { const e = exById(id); return e ? e.name : (EX_NAMES[id] |
 const dispName = n => isXid(n) ? nameOf(n) : (nameOf(idOf(n)) || String(n == null ? '' : n)); // the name Jack sees, never the ID
 const exRef = n => { const id = idOf(n); return id && exById(id) ? id : n; }; // what new saved lists store: the ID when the exercise is in the table
 const sameEx = (a, b) => !!a && !!b && idOf(a) === idOf(b);
-const FIXED_SCOPES = new Set(['profile', 'adds', 'ail', 'barunit', 'blocks', 'custom_ex', 'deletes', 'order', 'pending_exercises', 'swaps', 'tpl', 'wblock', 'wqueue', 'wresume']);
+const FIXED_SCOPES = new Set(['profile', 'adds', 'ail', 'barunit', 'blocks', 'custom_ex', 'deletes', 'order', 'pending_exercises', 'ex_rename', 'swaps', 'tpl', 'wblock', 'wqueue', 'wresume']);
 function exScopes(scope) { // [ID scope, then the old name scopes it was saved under]
   if (FIXED_SCOPES.has(scope)) return [scope];
   const id = idOf(scope), e = exById(id), out = [id];
@@ -1160,11 +1178,15 @@ const libExact = n => { const k = P_.norm(n); return LIB.some(e => P_.norm(e.nam
 function catalog() { // his library first, then the built-in list, then his own created exercises
   const out = [], seen = new Set();
   LIB.forEach(e => { seen.add(P_.norm(e.name)); out.push({ id: e.id || xidFor(e.name), name: e.name, aliases: e.aliases, muscles: e.muscles, rest_muscle: e.rest_muscle, equip: e.equip || '', types: e.types, video: e.video, mine: true }); });
-  (window.CoachExList || []).forEach(e => { if (!seen.has(P_.norm(e.name)) && !P_.lookup(LIB, e.name)) { seen.add(P_.norm(e.name)); out.push(Object.assign({ video: '' }, e, { id: xidFor(e.name) })); } });
+  (window.CoachExList || []).forEach(e => { if (!seen.has(P_.norm(e.name)) && !P_.lookup(LIB, e.name)) { seen.add(P_.norm(e.name)); const id = xidFor(e.name), nm = EX_NAMES[id]; // v183: a rename applies to the built-in list too, and the old names stay searchable
+    if (nm && P_.norm(nm) !== P_.norm(e.name)) { seen.add(P_.norm(nm)); const al = [e.name].concat(EX_FORMER[id] || [], EX_ADDAL[id] || [], e.aliases || []); out.push(Object.assign({ video: '' }, e, { id, name: nm, aliases: al.filter((a, i) => P_.norm(a) !== P_.norm(nm) && al.findIndex(x => P_.norm(x) === P_.norm(a)) === i) })); } else out.push(Object.assign({ video: '' }, e, { id })); } });
   customDefs().forEach(e => { if (!seen.has(P_.norm(e.name)) && !libExact(e.name)) { // v182: his own exercise stays separate even if its name is another exercise's alias ('Butterfly Machine')
-    seen.add(P_.norm(e.name)); out.push({ id: e.id || xidFor(e.name), name: e.name, aliases: [], muscles: e.muscles || '', rest_muscle: e.rest_muscle || '', equip: e.equip || '', types: e.types || [], video: '', mine: true, created: true }); } });
+    seen.add(P_.norm(e.name)); out.push({ id: e.id || xidFor(e.name), name: e.name, aliases: (EX_FORMER[e.id || xidFor(e.name)] || []).slice(), muscles: e.muscles || '', rest_muscle: e.rest_muscle || '', equip: e.equip || '', types: e.types || [], video: '', mine: true, created: true }); } });
   return out;
 }
+// v183: program, swapped and added exercises show the name he gave them. The card title is ex.canonical, so it follows the rename here.
+function renameCanon(days) { try { Object.values(days || {}).forEach(d0 => [d0].concat((d0 && d0.variants) || []).forEach(d => ((d && d.exercises) || []).concat((d && d.wblock) || []).forEach(ex => { if (!ex || !ex.canonical) return; const nm = nameOf(idOf(ex.canonical)); if (nm && nm !== ex.canonical) ex.canonical = nm; }))); } catch (e) { console.warn('canon', e); } return days; }
+const enrichR = (d, lib) => renameCanon(P_.enrich(d, lib));
 function catFind(name) { const n = P_.norm(name), cat = catalog(); if (isXid(name)) { const e = cat.find(c => c.id === name); if (e) return e; } return cat.find(c => P_.norm(c.name) === n) || cat.find(c => (c.aliases || []).some(a => P_.norm(a) === n)) || null; } // v182: an exact name wins over another exercise's alias
 // v147: a replacement can keep its own rest from the library cue or setup (Cable Preacher Curl is Rest 2 min)
 // instead of the inherited slot rest.
@@ -1181,7 +1203,7 @@ function swappedEx(base, si) {
   const bn = base.note || {}, sets = String(bn.sets || '').replace(SIDE_RE, '').replace(/\s+at\s+[\d.]+\s*(lbs?|pounds?)?\b.*$/i, '').trim();
   const own = libRestOf(si.to), rest = (own && own.rest) || bn.rest || '';
   const det = [sets, bn.failure || '', rest].filter(Boolean).join('. ').replace(SIDE_RE, '');
-  const d = oneArmDays(P_.enrich({ x: { exercises: [{ n: base.n, name: si.to, full_name: si.to, details: det, note: P_.parseNote(det) }] } }, LIB)), ex = d.x.exercises[0];
+  const d = oneArmDays(enrichR({ x: { exercises: [{ n: base.n, name: si.to, full_name: si.to, details: det, note: P_.parseNote(det) }] } }, LIB)), ex = d.x.exercises[0];
   const c = catFind(si.to);
   if (c && c.created) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle || ex.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)]; ex.video = ''; }
   else if (c && !ex.muscles) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)].concat((c.aliases || []).map(P_.norm)); ex.video = c.video || ''; }
@@ -1200,7 +1222,7 @@ function addsFor() {
 function addedEx(name, i, det) {
   const k = 'add|' + viewId + '|' + name + '|' + (det || ''); if (swapMemo[k]) return swapMemo[k];
   const c = catFind(name), nm = c ? c.name : name;
-  const p = P_.enrich(P_.parseProgram('## W\n### Addday: added\n' + (90 + i) + '. ' + nm + ': ' + String(det || '3 x 10-15. Rest 1.5 min.').replace(/[\r\n]+/g, ' ') + '\n'), LIB); oneArmDays(p); const ex = p.addday.exercises[0];
+  const p = enrichR(P_.parseProgram('## W\n### Addday: added\n' + (90 + i) + '. ' + nm + ': ' + String(det || '3 x 10-15. Rest 1.5 min.').replace(/[\r\n]+/g, ' ') + '\n'), LIB); oneArmDays(p); const ex = p.addday.exercises[0];
   if (c && c.created) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle || ex.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)]; ex.video = ''; } // v182
   else if (c && !ex.muscles) { ex.canonical = c.name; ex.muscles = c.muscles; ex.rest_muscle = c.rest_muscle; ex.types = c.types; ex.equip = c.equip; ex.match_keys = [P_.norm(c.name)].concat((c.aliases || []).map(P_.norm)); ex.video = c.video || ''; }
   ex.added = true;
@@ -1883,6 +1905,7 @@ function openMenu(i, btn) {
   $('mskip').textContent = +dayVal(menuEx, 'skip') > 0 ? 'Undo skip sets' : 'Skip sets';
   $('mrepl').style.display = canLog() || !wStatus()[viewId] ? 'block' : 'none';
   $('mpainb').style.display = logged ? 'block' : 'none'; // v179: hidden when there are no logged sets yet
+  { const xi = exInfo(idOf(menuEx.canonical)); $('mren').style.display = xi ? 'block' : 'none'; $('mrenr').style.display = xi && xi.renamed ? 'block' : 'none'; } // v183: Reset shows only after a rename
   $('mdel').style.display = days[dayKey] ? 'block' : 'none'; // v179: hidden on an unplanned day
   $('mpainb').innerHTML = 'Joint pain' + (p ? ' <span class="on">' + esc(p) + '</span>' : '');
   const mm = methodable(menuEx); $('mmatch').style.display = mm ? 'block' : 'none';
@@ -1907,6 +1930,49 @@ $('mdset').onclick = () => { // removes one unlogged planned set; logged sets ar
   if (left <= 0) return msgPop('No unlogged sets left. To delete a logged set, tap it and use Delete.');
   removePlanned(ex.canonical);
 };
+// ---------- v183: Rename exercise (exercise menu) ----------
+function exInfo(id) { // what Rename and Reset need: current name, the default to reset to, and whether it is renamed now
+  const c = id && catalog().find(x => x.id === id); if (!c) return null;
+  if (c.created) { const d = customDefs().find(x => (x.id || xidFor(x.name)) === id); if (!d) return null; const born = d.born || d.name; return { id, custom: true, name: c.name, orig: born, renamed: P_.norm(c.name) !== P_.norm(born) }; }
+  const r = userRenameRows().find(x => x.id === id), orig = (r && r.d) || c.name;
+  return { id, custom: false, name: c.name, orig, renamed: !!r && P_.norm(c.name) !== P_.norm(orig) };
+}
+function renameCheck(id, raw) { // { name } when fine, { err } with the text to show
+  const name = oneLine(String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]/g, ' ')), k = P_.norm(name);
+  if (!name) return { err: 'Type a name for the exercise.' };
+  if (!k) return { err: 'Use some letters or numbers in the name.' };
+  if (name.length < 2 || name.length > 60) return { err: 'Use 2 to 60 characters.' };
+  if (/^ex:[0-9a-z]+$/i.test(name)) return { err: 'Pick a different name.' };
+  const hit = catalog().find(c => c.id !== id && P_.norm(c.name) === k);
+  if (hit) return { err: '"' + hit.name + '" already uses that name.' };
+  const fid = Object.keys(EX_FORMER).find(i => i !== id && EX_FORMER[i].some(x => P_.norm(x) === k));
+  if (fid) return { err: 'That was an earlier name of "' + (nameOf(fid) || 'another exercise') + '".' };
+  return { name };
+}
+function renameExercise(id, name) { // saves the new name (or the default again) and refreshes. Never touches logged sets.
+  const xi = exInfo(id); if (!xi) return false;
+  const uniq = (a, nm) => a.filter((x, i) => x && P_.norm(x) !== P_.norm(nm) && a.findIndex(y => P_.norm(y) === P_.norm(x)) === i), back = P_.norm(name) === P_.norm(xi.orig), nm = back ? xi.orig : name;
+  if (xi.custom) {
+    const all = Object.assign({}, (S && S.settings && S.settings.custom_ex) || {}, pendingSet().custom_ex || {}, localSet().custom_ex || {});
+    const ent = Object.keys(all).map(k => { try { return [k, JSON.parse(all[k])]; } catch (e) { return null; } }).filter(x => x && x[1] && x[1].name && (x[1].id || xidFor(x[1].name)) === id)[0];
+    if (!ent) return false;
+    const key = ent[0], d = ent[1], nd = Object.assign({}, d, { id, name: nm, born: d.born || d.name, former: uniq((d.former || []).concat(d.name), nm) });
+    if (!putJSON('custom_ex', key, nd, { what: 'custom exercise' })) return false;
+    try { const pv = getSettingRaw('pending_exercises', key); if (pv) { const po = JSON.parse(pv); if (po && po.name) { po.name = nm; putSetting('pending_exercises', key, JSON.stringify(po)); } } } catch (e) {} // Coach's queue shows the current name
+  } else {
+    const r = userRenameRows().find(x => x.id === id), fm = uniq(((r && r.f) || []).concat(xi.name), nm);
+    if (back && !fm.length) putSetting('ex_rename', id, '');
+    else if (!putJSON('ex_rename', id, { n: nm, d: xi.orig, f: fm }, { what: 'exercise name' })) return false;
+  }
+  sig = ''; applyState(S, false); return true;
+}
+$('mren').onclick = async () => {
+  const ex = menuEx; closeMenu(); const id = idOf(ex.canonical), xi = exInfo(id); if (!xi) return;
+  const v = await askBox({ title: 'Rename exercise', body: 'Now: ' + xi.name + '. Your history, plans and templates keep working, and the old name still finds it in search.', input: 'Exercise name', rows: 2, value: xi.name, ok: 'Save', check: t => renameCheck(id, t).err || '' });
+  if (v == null) return; const r = renameCheck(id, v); if (r.err || r.name === xi.name) return;
+  renameExercise(id, r.name);
+};
+$('mrenr').onclick = () => { const ex = menuEx; closeMenu(); const xi = exInfo(idOf(ex.canonical)); if (xi && xi.renamed) renameExercise(xi.id, xi.orig); };
 $('mnote').onclick = async () => { const ex = menuEx; closeMenu(); const v = await askBox({ title: 'Note for today', body: ex.canonical, input: 'How it went, machine taken, etc.', rows: 6, grow: true, value: dayVal(ex, 'note') || '', ok: 'Save' }); if (v != null) { setDayVal(ex, 'note', v.trim()); } };
 $('mpainb').onclick = async () => {
   const ex = menuEx; closeMenu(); const cur = dayVal(ex, 'pain') || 'none';
@@ -2578,7 +2644,7 @@ async function editSetup(i) {
 }
 function applyState(st, initial) {
   if (st && st.profile && st.profile !== P) return; // v142: never show or sync another profile's data
-  S = st; S.rows = S.rows || []; try { syncProfileFromBackend(); } catch (e) {} LIB = libIds(P_.parseLibrary(st.library)); xMemo = null; RAWDAYS = oneArmDays(P_.enrich(P_.parseProgram(st.program), LIB)); spanMemo = null; blockDayMemo = {}; days = daysFor(viewId ? viewWeek() : 1); swapMemo = {};
+  S = st; S.rows = S.rows || []; try { syncProfileFromBackend(); } catch (e) {} exBuild(true); LIB = libIds(P_.parseLibrary(st.library)); xMemo = null; RAWDAYS = oneArmDays(enrichR(P_.parseProgram(st.program), LIB)); spanMemo = null; blockDayMemo = {}; days = daysFor(viewId ? viewWeek() : 1); swapMemo = {};
   if (!layerOpen('settings')) { $('settings').style.display = 'none'; $('app').style.display = 'block'; }
   const ls = localSet(); if (migrateKeys(ls)) jset(SK(), ls);
   if (S.settings) migrateKeys(S.settings);
@@ -3840,7 +3906,7 @@ function blockDayMd(b) {
 function daysFor(w) {
   const s = spanOf(w); if (!s.b || s.b.fromProgram) return P_.resolveDays(RAWDAYS, w);
   const k = s.b.id + '|' + h36(JSON.stringify([s.b.days, s.b.week]));
-  if (!blockDayMemo[k]) { try { blockDayMemo[k] = oneArmDays(P_.enrich(P_.parseProgram(blockDayMd(s.b)), LIB)); } catch (e) { console.warn('block days', e); blockDayMemo[k] = {}; } }
+  if (!blockDayMemo[k]) { try { blockDayMemo[k] = oneArmDays(enrichR(P_.parseProgram(blockDayMd(s.b)), LIB)); } catch (e) { console.warn('block days', e); blockDayMemo[k] = {}; } }
   return blockDayMemo[k];
 }
 // ----- Block status, dates and names (all derived from logs and the planned weeks) -----
