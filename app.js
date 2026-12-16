@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 184; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 185; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v185 (Jack, Dec 16, 2026): Save set closes the set sheet immediately on the tap, before the save and redraw; a second tap within about 400 ms is ignored, and Save counts once per open sheet. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -3695,6 +3695,17 @@ function sheetTop() { // after open, layout, and keyboard: put the popup at its 
 // Rule (Jack, Oct 20, 2026): backing out of a new set without logging leaves the previous rest timer running as if the form was never opened
 // (same start, so elapsed time keeps counting; target unchanged). Only a saved set ends that rest.
 let restSnap = null, warmNow = false, warmSlot = null, repWarned = false, formWb = null;
+let sheetSaving = false, sheetTapGuardUntil = 0;
+function hideSheetForSave() { // v185: hide the set sheet on the tap, before the save and redraw, so the window closes immediately
+  $('sheet').classList.remove('open');
+  sheetTapGuardUntil = Date.now() + 400;
+}
+function afterSheetPaint(fn) {
+  requestAnimationFrame(() => requestAnimationFrame(() => { try { fn(); } finally { sheetSaving = false; } }));
+}
+document.addEventListener('click', e => {
+  if (Date.now() < sheetTapGuardUntil) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 function closeForm(fromPop, saved) {
   if (formEx && !saved) saveNoteDraft(); // v177: keep an unsaved note; a saved set drops its note draft
   if (formEx && !editId && warmNow && warmSlot != null) { flPlates(); const w = coachWarm(formEx)[warmSlot], k = wDraftKey(formEx, warmSlot), l = $('fl').value.trim(), r = $('fr').value.trim(), od = jget('coach_draft', null); // v148: warm-ups keep an edited weight after Cancel, like working sets
@@ -3706,6 +3717,7 @@ $('fcancel').onclick = closeForm; $('fxc').onclick = closeForm;
 $('fdel').onclick = async () => { const id = editId; if (!(await askBox({ title: 'Delete this set?', ok: 'Delete', danger: true }))) return; closeForm(); deleteSet(id, false); };
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeForm(); });
 $('fsave').onclick = () => {
+  if (sheetSaving || !$('sheet').classList.contains('open')) return; // v185: one save per open sheet
   const ex = formEx;
   if (ex && isStretch(ex)) return saveStretch(ex);
   if (ex && ex.canonical && (dayVal(ex, 'pain') || 'none') !== formPain && (editId || formPain !== 'none')) putSetting(ex.canonical, 'pain:' + viewId, formPain === 'none' ? '' : formPain);
@@ -3735,9 +3747,12 @@ $('fsave').onclick = () => {
     const q = getQ(), pi = q.findIndex(x => x.action === 'log' && x.set.set_id === editId);
     if (pi >= 0) { const tg = (String(q[pi].set.notes || '').match(GYM_RE) || [])[0]; Object.assign(q[pi].set, fields); if (tg && !String(q[pi].set.notes).includes(tg.trim())) q[pi].set.notes = ((q[pi].set.notes || '') + ' ' + tg.trim()).trim(); setQ(q); if (!testOn()) flush(); }
     else enqueue({ action: 'edit', set_id: editId, fields });
-    clearNoteDraft(); closeForm(false, true); return; // v177: saved, so drop this sheet's note draft
+    sheetSaving = true; hideSheetForSave();
+    afterSheetPaint(() => { clearNoteDraft(); closeForm(false, true); }); return; // v177: saved, so drop this sheet's note draft
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
+  sheetSaving = true; hideSheetForSave();
+  afterSheetPaint(() => {
   const before = viewRows();
   const ed = editOn(); // v178: a set added in edit mode keeps this workout's id and date and never starts or changes a timer
   const firstNoStart = !ed && !workoutRows().length && !manualStart();
@@ -3748,13 +3763,14 @@ $('fsave').onclick = () => {
   if (ed) { /* v178: no timer change */ }
   else if (t && !t.hidden) { t.target = nt.target; t.next = nt.next; t.firstSide = false; t.hidden = !!nt.last; t.exercise = ex.canonical; setT(t); }
   else { t = { start: doneTs, exercise: ex.canonical, target: nt.target, next: nt.next, hidden: !!nt.last }; setT(t); }
-  $('sheet').classList.remove('open'); clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
+  clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
   if (mrmAdd && ex.added && formSetIdx === 0) mrmFill(ex, set);
   mrmAdd = false;
   update(); feedback(ex, set, before, prevRest, t ? t.target : 120, formSug);
   const aft = () => { if (ed) return; if (nt.last) finishPrompt(); else tipNext(ex); };
   if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return;
   aft();
+  });
 };
 function mrmFill(ex, set) { // set 1 is logged; add the matching sets as myo-rep match sets, then fix the planned count
   const sl = ex.base ? ex.base.canonical : ex.canonical; putSetting(sl, 'method:' + viewId, 'match');
@@ -3787,17 +3803,21 @@ function saveStretch(ex) {
     const q = getQ(), pi = q.findIndex(x => x.action === 'log' && x.set.set_id === editId);
     if (pi >= 0) { const tg = (String(q[pi].set.notes || '').match(GYM_RE) || [])[0]; Object.assign(q[pi].set, fields); if (tg && !String(q[pi].set.notes).includes(tg.trim())) q[pi].set.notes = ((q[pi].set.notes || '') + ' ' + tg.trim()).trim(); setQ(q); if (!testOn()) flush(); }
     else enqueue({ action: 'edit', set_id: editId, fields });
-    clearNoteDraft(); closeForm(false, true); return; // v177: saved, so drop this sheet's note draft
+    sheetSaving = true; hideSheetForSave();
+    afterSheetPaint(() => { clearNoteDraft(); closeForm(false, true); }); return; // v177: saved, so drop this sheet's note draft
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
+  sheetSaving = true; hideSheetForSave();
+  afterSheetPaint(() => {
   const ed = editOn(); // v178: edit mode keeps the workout's id and date and never starts or changes a timer
   const firstNoStart = !ed && !workoutRows().length && !manualStart();
   if (firstNoStart) jset(WSK(), { wid: viewId, ts: doneTs });
   enqueue({ action: 'log', date: ed ? nyDate(doneTs) : S.today, set });
   const nt = nextTarget(ex.canonical);
   if (!ed) setT({ start: Date.now(), exercise: ex.canonical, target: nt.target || 60, next: nt.next, hidden: !!nt.last });
-  $('sheet').classList.remove('open'); clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
+  clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
   update(); const aft = () => { if (!ed && nt.last) finishPrompt(); }; if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return; aft();
+  });
 }
 // ---------- Feedback toasts ----------
 const JOKES = [
