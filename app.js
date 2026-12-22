@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 185; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v185 (Jack, Dec 16, 2026): Save set closes the set sheet immediately on the tap, before the save and redraw; a second tap within about 400 ms is ignored, and Save counts once per open sheet. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 186; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v186 (Jack, Dec 22, 2026): rest between warm-up sets is 45 s (a program warm-up rest still wins); set estimates stay locked to the pre-workout estimate, so sets logged earlier today no longer rescale, cap or re-weight later sets; when the weight stays the same and last time was at or above the top of the range, the target is no longer capped at the top below last time's reps + 1. v185 (Jack, Dec 16, 2026): Save set closes the set sheet immediately on the tap, before the save and redraw; a second tap within about 400 ms is ignored, and Save counts once per open sheet. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -1443,7 +1443,13 @@ function evenArms(ex, r) {
   const L = num(r.repsL), R = num(r.repsR); if (L == null || R == null || Math.abs(L - R) >= ARM_SPLIT) return r;
   const o = Object.assign({}, r, { reps: String(Math.round((L + R) / 2)) }); delete o.repsL; delete o.repsR; return o;
 }
+// v186 (Jack, Dec 22, 2026, Machine lateral raise set 2): estimates stay locked to what they were before today's workout started.
+// Sets logged earlier today no longer rescale or cap later sets (v180 laterSetAdjust), follow today's weight, or feed the rep model.
 function suggest(ex, idx) {
+  const prevCut = todayCut; todayCut = 0;
+  try { return suggestLocked(ex, idx); } finally { todayCut = prevCut; }
+}
+function suggestLocked(ex, idx) {
   let r = evenArms(ex, suggest0(ex, idx)); const today = rowsFor(ex, true);
   if (r && !r.coach && !isStretch(ex) && !ex.bodyweight && num(r.load) > 0) { const w = num(r.load), sw = snapW(ex, w); if (sw !== w) r = Object.assign({}, r, { load: String(sw), why: String(r.why || '').replace('Use ' + w + ' lbs', 'Use ' + sw + ' lbs') }); }
   if (!r || isStretch(ex) || !today.length || idx < today.length) return r;
@@ -1548,7 +1554,9 @@ function suggestRaw0(ex, idx, ls) {
       return { load: String(nw), reps: String(nr), why: 'Use ' + nw + ' lbs and get ' + nr + '. Top of range hit, so step up. That matches ' + sw + ' x ' + base + ' last time.' };
     }
     if (small && top >= hi) return { load: String(sw), reps: String(Math.min(hi + 2, reps + 1)), why: 'Use ' + sw + ' lbs. The next weight is a big jump, so add a rep first.' };
-    return Object.assign({ load: String(sw), reps: String(Math.min(hi, reps + 1)), why: 'Use ' + sw + ' lbs. Same weight, so add a rep.' }, ex.single && sr.L != null && sr.R != null && sr.L !== sr.R ? { repsL: plus1(sr.L, hi), repsR: plus1(sr.R, hi) } : {});
+    // v186 (Jack, Dec 22, 2026, Cable shrug 67 x 22 not to failure showed 15): same weight never targets fewer reps than last time + 1.
+    const plusSame = n => n == null ? null : String(n >= hi ? n + 1 : Math.min(hi, n + 1));
+    return Object.assign({ load: String(sw), reps: plusSame(reps), why: 'Use ' + sw + ' lbs. Same weight, so add a rep.' }, ex.single && sr.L != null && sr.R != null && sr.L !== sr.R ? { repsL: plusSame(sr.L), repsR: plusSame(sr.R) } : {});
   }
   return firstGuess(ex, lo, hi, dl, st);
 }
@@ -3215,6 +3223,7 @@ $('gdely').onclick = () => { const g = gymById(gEdit); gdelClose(); if (!g || g.
 // switch-rest branch never ran (Jack still got 2 min after a cable row before laterals).
 const SWITCH_REST = 90;
 const MIN_REST = 60;
+const WARMUP_REST = 45; // v186 (Jack, Dec 22, 2026): rest between warm-up sets
 const TKEY = () => 'coach_timer_' + P;
 const getT = () => jget(TKEY(), null);
 function setT(t) { if (t) jset(TKEY(), t); else LS.removeItem(TKEY()); tick(); markActive(); restNotify(t); }
@@ -3251,7 +3260,7 @@ function warmupRestOf(ex) {
   let t = null;
   try { weekNotesFor(ex).forEach(n => { if (n.warmup_rest_target_sec) t = n.warmup_rest_target_sec; }); } catch (e) {}
   if (t == null && ex && ex.note && ex.note.warmup_rest_target_sec) t = ex.note.warmup_rest_target_sec;
-  return t;
+  return t == null ? WARMUP_REST : t; // v186 (Jack, Dec 22, 2026): 45 s between warm-ups by default
 }
 function nextTarget(name) {
   const list = cardsFor(), n = P_.norm(name);
@@ -3260,7 +3269,7 @@ function nextTarget(name) {
   const wu = warmupRestOf(ex), last = recentLast();
   if (wu && last && isWarm(last) && keysOf(ex).has(P_.norm(last.exercise))) {
     const planN = coachWarm(ex).length, loggedN = warmRowsToday(ex).length;
-    if (planN && loggedN < planN) return { target: Math.max(MIN_REST, wu), next: 'next: ' + ex.canonical + ' warm-up' };
+    if (planN && loggedN < planN) return { target: Math.max(30, wu), next: 'next: ' + ex.canonical + ' warm-up' };
   }
   const idx = list.findIndex(x => sameEx(x.canonical, ex.canonical));
   const done = idx >= 0 ? rowsFor(ex, true).length : 0;
