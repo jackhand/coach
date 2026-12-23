@@ -51,7 +51,8 @@ main{padding:12px 12px 120px}
 .sets li.plan{background:transparent;border:1px dashed var(--line);color:var(--mut)}
 .sets li.plan .pin{color:var(--txt)}
 .sets li.wgrp{background:rgba(224,160,48,.10);border:1px solid rgba(224,160,48,.45);border-left:5px solid #e0a030;padding:6px 8px 2px}
-.wgh{font-size:12px;color:var(--mut);margin:0 0 2px 2px}.wgh b{color:#f2c14e;letter-spacing:.6px;margin-right:4px}
+.wgh{font-size:12px;color:var(--mut);margin:0 0 2px 2px}
+.wcap{margin-left:8px;font-size:12px;color:#f2c14e;opacity:.8}.wcap[hidden]{display:none}.wcap.hard{opacity:1;font-weight:600}.wgh b{color:#f2c14e;letter-spacing:.6px;margin-right:4px}
 .sets ul.wl{list-style:none;margin:0;padding:0}
 .sets li.wgrp li.wrm{background:transparent;border:0;border-top:1px solid rgba(224,160,48,.25);border-radius:0;margin:0;padding:6px 2px}
 .sets li.wgrp li.wrm:first-child{border-top:0}
@@ -626,8 +627,8 @@ window.coachFatal = function (msg) {
 window.addEventListener('error', function (e) { if (!window.coachReady) window.coachFatal((e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
 setTimeout(function () { if (!window.coachReady) window.coachFatal('The app did not start (a file may be missing or out of date).'); }, 8000);
 </script>
-<script src="parse.js?v=186"></script>
-<script src="exlist.js?v=186"></script>
-<script src="app.js?v=186"></script>
+<script src="parse.js?v=187"></script>
+<script src="exlist.js?v=187"></script>
+<script src="app.js?v=187"></script>
 </body>
 </html>

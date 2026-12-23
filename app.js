@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 186; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v186 (Jack, Dec 22, 2026): rest between warm-up sets is 45 s (a program warm-up rest still wins); set estimates stay locked to the pre-workout estimate, so sets logged earlier today no longer rescale, cap or re-weight later sets; when the weight stays the same and last time was at or above the top of the range, the target is no longer capped at the top below last time's reps + 1. v185 (Jack, Dec 16, 2026): Save set closes the set sheet immediately on the tap, before the save and redraw; a second tap within about 400 ms is ignored, and Save counts once per open sheet. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 187; // Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v187 (Jack, Dec 22, 2026): warm-up timing from Jeff Nippard. 45 s stays between warm-up sets; after the last warm-up set (including a warm-up logged by hand right before the working sets, or Set 1 logged as a warm-up on a lift with no planned warm-ups) the rest before the first working set is 2:00; planned warm-ups are kept within an 8 minute warm-up budget; the warm-up group shows a small cue once the warm-up has run 5 minutes and a wrap-up cue at 8 minutes. v186 (Jack, Dec 22, 2026): rest between warm-up sets is 45 s (a program warm-up rest still wins); set estimates stay locked to the pre-workout estimate, so sets logged earlier today no longer rescale, cap or re-weight later sets; when the weight stays the same and last time was at or above the top of the range, the target is no longer capped at the top below last time's reps + 1. v185 (Jack, Dec 16, 2026): Save set closes the set sheet immediately on the tap, before the save and redraw; a second tap within about 400 ms is ignored, and Save counts once per open sheet. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -351,7 +351,18 @@ function pctWarm(ex, txt) { // v157: txt = a ramp to use instead of the program'
   });
   return out.length ? out : null;
 }
-function coachWarm(ex) { if (!ex || isStretch(ex)) return []; const pw = pctWarm(ex); if (pw) return pw; const b = ex.note && ex.note.warmups; if (!b || !b.length) return firstWarm(ex); const bar = barWeight(ex); return b.map(x => ({ w: x.w === 'bar' ? bar : x.w, n: x.n })); }
+// v187 (Jack, Dec 22, 2026): planned warm-ups stay within an 8 minute budget: about 35 s per warm-up set,
+// 45 s between warm-up sets, and the 2 minute rest before the first working set. With those numbers at most
+// 5 warm-up sets fit (5 x 35 + 4 x 45 + 120 = 475 s). A longer ramp keeps its first and last steps and drops middle steps.
+const WU_SET_SEC = 35, WU_GAP_SEC = 45, WU_TO_WORK_REST = 120, WU_CAP_SOFT = 5 * 60, WU_CAP_HARD = 8 * 60;
+function warmBudgetSec(n, gap) { return n <= 0 ? 0 : n * WU_SET_SEC + (n - 1) * (gap == null ? WU_GAP_SEC : gap) + WU_TO_WORK_REST; }
+function warmBudgetFit(list, gap) {
+  if (!list || list.length < 3) return list;
+  const out = list.slice();
+  while (out.length > 2 && warmBudgetSec(out.length, gap) > WU_CAP_HARD) out.splice(Math.floor(out.length / 2), 1);
+  return out;
+}
+function coachWarm(ex) { if (!ex || isStretch(ex)) return []; let gap = null; try { gap = warmupRestOf(ex); } catch (e) {} const pw = pctWarm(ex); if (pw) return warmBudgetFit(pw, gap); const b = ex.note && ex.note.warmups; if (!b || !b.length) return firstWarm(ex); const bar = barWeight(ex); return warmBudgetFit(b.map(x => ({ w: x.w === 'bar' ? bar : x.w, n: x.n })), gap); }
 // v157 (Jack, Dec 1, 2026): the first exercise of every workout gets at least one planned warm-up row. When the program gives it none, plan one set at about 50% of today's working weight for 10.
 // Heavy compound lifts keep their longer program ramp (bench: 135 x 8, 225 x 2). Bodyweight and stretch cards are skipped when finding the first exercise.
 const FIRST_WARM = '50% x 10';
@@ -415,7 +426,28 @@ function warmRowsHTML(ex, worked) {
       '<button class="lg" data-wu="' + k + '" data-ex="' + name + '" aria-label="Log warm-up ' + (k + 1) + ' of ' + plan.length + '"' + ((k === ws.left[0] || testOn()) && logOK() ? '' : ' disabled') + '></button></div>' + pl(wv) + (w.cue ? '<div class="s2 wcue">' + esc(w.cue) + '</div>' : '') + '</li>';
   });
   h += ws.extra.map(logged).join('');
-  return h ? '<li class="wgrp"><div class="wgh"><b>WARM-UP</b> <span>Coach plan. Not counted in suggestions or weekly sets.</span></div><ul class="wl">' + h + '</ul></li>' : '';
+  return h ? '<li class="wgrp"><div class="wgh"><b>WARM-UP</b> <span>Coach plan. Not counted in suggestions or weekly sets.</span>' + warmCapCue(ex) + '</div><ul class="wl">' + h + '</ul></li>' : '';
+}
+// v187 (Jack, Dec 22, 2026): elapsed warm-up time per exercise, from when its first warm-up set was logged until its first working set.
+// At 5 minutes a subtle cue appears in the warm-up header; at 8 minutes it asks to wrap up and start working sets.
+function warmElapsedSec(ex) {
+  if (!ex || isStretch(ex) || rowsFor(ex, true).length) return null;
+  const ws = warmRowsToday(ex).filter(r => !wbOf(r) && tsOf(r)); if (!ws.length) return null;
+  const t0 = Math.min(...ws.map(tsOf)); return Math.max(0, (Date.now() - t0) / 1000);
+}
+function warmCapText(sec) {
+  if (sec == null || sec < WU_CAP_SOFT) return '';
+  const m = Math.floor(sec / 60);
+  return sec < WU_CAP_HARD ? 'Warm-up ' + m + ' min' : 'Warm-up ' + m + ' min: wrap up and start working sets';
+}
+function warmCapCue(ex) { const sec = warmElapsedSec(ex), t = warmCapText(sec); return '<span class="wcap' + (t && sec >= WU_CAP_HARD ? ' hard' : '') + '" data-wcap="' + esc(ex.canonical) + '"' + (t ? '' : ' hidden') + '>' + esc(t) + '</span>'; }
+function warmCapTick() {
+  const els = document.querySelectorAll('[data-wcap]'); if (!els.length) return;
+  let list = []; try { list = cardsFor(); } catch (e) { return; }
+  els.forEach(el => { const ex = list.find(x => x.canonical === el.dataset.wcap); if (!ex) return;
+    const sec = warmElapsedSec(ex), t = warmCapText(sec);
+    if (el.textContent !== t) el.textContent = t;
+    el.hidden = !t; el.classList.toggle('hard', !!t && sec >= WU_CAP_HARD); });
 }
 function setsHTML(ex) {
   const rs = rowsFor(ex, true), n = Math.max(plannedCount(ex), rs.length);
@@ -3267,9 +3299,13 @@ function nextTarget(name) {
   const ex = list.find(x => keysOf(x).has(n)) || exFor(name); if (!ex) return { target: 120, next: '' };
   const normal = ex.note.rest_target_sec || 120;
   const wu = warmupRestOf(ex), last = recentLast();
-  if (wu && last && isWarm(last) && keysOf(ex).has(P_.norm(last.exercise))) {
-    const planN = coachWarm(ex).length, loggedN = warmRowsToday(ex).length;
-    if (planN && loggedN < planN) return { target: Math.max(30, wu), next: 'next: ' + ex.canonical + ' warm-up' };
+  if (wu && last && isWarm(last) && !wbOf(last) && keysOf(ex).has(P_.norm(last.exercise))) {
+    // v187: 45 s only while another planned warm-up is still to come; once the next set is a working set, rest 2:00.
+    // A warm-up logged by hand after the planned ones, or Set 1 logged as a warm-up on a lift with no planned warm-ups, is followed by a working set.
+    let left = 0; try { const sk = warmSkipped(ex); left = warmSlots(ex).left.filter(k => !sk.has(k)).length; } catch (e) { left = 0; }
+    if (left > 0) return { target: Math.max(30, wu), next: 'next: ' + ex.canonical + ' warm-up' };
+    const i0 = list.findIndex(x => sameEx(x.canonical, ex.canonical)), d0 = i0 >= 0 ? rowsFor(ex, true).length : 0;
+    if (i0 >= 0 && d0 < plannedCount(ex)) return { target: WU_TO_WORK_REST, next: 'next: ' + ex.canonical + ' set ' + (d0 + 1) };
   }
   const idx = list.findIndex(x => sameEx(x.canonical, ex.canonical));
   const done = idx >= 0 ? rowsFor(ex, true).length : 0;
@@ -3350,6 +3386,7 @@ function tick() {
   if (left > 0 && left <= 10 && whole !== lastBeep && document.visibilityState === 'visible') { lastBeep = whole; beep(left <= 1); if (navigator.vibrate) { try { navigator.vibrate(left <= 1 ? 400 : 80); } catch (e) {} } }
 }
 setInterval(tick, 250);
+setInterval(warmCapTick, 5000); // v187: refresh the warm-up time cue
 function markActive() { const t = getT(); cardsFor().forEach((ex, i) => { const c = $('c' + i); if (c) c.classList.toggle('active', !!t && !t.hidden && sameEx(ex.canonical, t.exercise)); }); }
 $('tclear').onclick = () => { const t = getT(); if (t) { t.hidden = true; setT(t); } };
 if ($('tundo')) $('tundo').onclick = () => { // v131: the top-bar undo button is gone (Jack, Nov 3); delete a set from its editor
