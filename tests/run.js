@@ -11,6 +11,7 @@ const files = [
   'suggest.test.js',
   'warmup.test.js',
   'warmup-v190.test.js',
+  'bench-v191.test.js',
   'state.test.js',
   'static.test.js',
 ];
