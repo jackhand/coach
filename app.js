@@ -4,7 +4,7 @@ try {
 const P_ = window.CoachParse;
 const $ = id => document.getElementById(id);
 // Single source for the version label. Bump with the ?v= asset queries in index.html and the coach-shell cache name in sw.js.
-const APP_VERSION = 192; // v192 (Jack, Dec 28, 2026): deload and eased first-week-back planned warm-ups that are as heavy as (deload) or heavier than (first week back) the day's working weight become the short ramp, about 50% x 8 then about 70% x 3. v191 (Jack, Dec 28, 2026): Monday bench plan from Week 12 progresses +5 lb only when all three working sets reach the top of their ranges; v188 drop still applies below 5 reps. v190 (Jack, Dec 28, 2026): rest after the last warm-up matches the exercise's working-set rest, replacing the v187 fixed 2 minutes; exercise menu can add a warm-up set before any working set. Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v188 (Jack, Dec 23, 2026): weight drop rule. Weight is dropped only when the best set last time fell below 5 reps, and then by one increment (not to a mid-range weight); 5 or more reps at the chosen weight stays at that weight and adds a rep, even below the rep range. v187 (Jack, Dec 22, 2026): warm-up timing from Jeff Nippard. 45 s stays between warm-up sets; after the last warm-up set (including a warm-up logged by hand right before the working sets, or Set 1 logged as a warm-up on a lift with no planned warm-ups) the rest before the first working set is 2:00; planned warm-ups are kept within an 8 minute warm-up budget; the warm-up group shows a small cue once the warm-up has run 5 minutes and a wrap-up cue at 8 minutes. v186 (Jack, Dec 22, 2026): rest between warm-up sets is 45 s (a program warm-up rest still wins); set estimates stay locked to the pre-workout estimate, so sets logged earlier today no longer rescale, cap or re-weight later sets; when the weight stays the same and last time was at or above the top of the range, the target is no longer capped at the top below last time's reps + 1. v185 (Jack, Dec 16, 2026): Save set closes the set sheet immediately on the tap, before the save and redraw; a second tap within about 400 ms is ignored, and Save counts once per open sheet. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
+const APP_VERSION = 193; // v193 (Jack, Dec 29, 2026): the warm-up rest note under the warm-up rows (and the rest text in the warm-up guide) is removed; rest timing is unchanged. Windows close on the tap: X, Cancel and the backdrop of the set sheet hide it before drafts, history and the redraw, and after any window closes from a tap, a second tap near the same spot within 400 ms is ignored so it cannot hit what was behind. v192 (Jack, Dec 28, 2026): deload and eased first-week-back planned warm-ups that are as heavy as (deload) or heavier than (first week back) the day's working weight become the short ramp, about 50% x 8 then about 70% x 3. v191 (Jack, Dec 28, 2026): Monday bench plan from Week 12 progresses +5 lb only when all three working sets reach the top of their ranges; v188 drop still applies below 5 reps. v190 (Jack, Dec 28, 2026): rest after the last warm-up matches the exercise's working-set rest, replacing the v187 fixed 2 minutes; exercise menu can add a warm-up set before any working set. Bump with every release, together with sw.js CACHE and every ?v= in sw.js and index.html. v188 (Jack, Dec 23, 2026): weight drop rule. Weight is dropped only when the best set last time fell below 5 reps, and then by one increment (not to a mid-range weight); 5 or more reps at the chosen weight stays at that weight and adds a rep, even below the rep range. v187 (Jack, Dec 22, 2026): warm-up timing from Jeff Nippard. 45 s stays between warm-up sets; after the last warm-up set (including a warm-up logged by hand right before the working sets, or Set 1 logged as a warm-up on a lift with no planned warm-ups) the rest before the first working set is 2:00; planned warm-ups are kept within an 8 minute warm-up budget; the warm-up group shows a small cue once the warm-up has run 5 minutes and a wrap-up cue at 8 minutes. v186 (Jack, Dec 22, 2026): rest between warm-up sets is 45 s (a program warm-up rest still wins); set estimates stay locked to the pre-workout estimate, so sets logged earlier today no longer rescale, cap or re-weight later sets; when the weight stays the same and last time was at or above the top of the range, the target is no longer capped at the top below last time's reps + 1. v185 (Jack, Dec 16, 2026): Save set closes the set sheet immediately on the tap, before the save and redraw; a second tap within about 400 ms is ignored, and Save counts once per open sheet. v184 (Jack, Dec 15, 2026): there is no original name. The Reset to original name menu item is removed; Rename stays, and renaming back to an earlier name is just another rename. v183: you can rename any exercise yourself from its menu (Rename). A rename is saved per profile under the exercise's hidden ID and merged over the built-in rename list; created exercises keep their key and ID and carry the new name and the earlier names. Past logged sets are not rewritten, and the old name still finds the exercise in search. v182: every exercise has a stable hidden ID; history, settings, swaps, adds, removals, order, plans and templates are matched by ID, with old names still resolving. Machine chest fly renamed Machine chest fly (butterfly), aliases pec deck, butterfly and butterfly machine. v181: the yellow week-notes box label reads "This week:" (the "(Week N)" part is removed). v180: rep estimates. Later sets lean on the same set position last time, scaled by today vs last time, and never exceed an earlier set today unless that set history supports it; step-up targets use Brzycki from set 1 at the old weight instead of the range bottom; entering a weight he has logged uses his reps there. v179: unavailable menu items and action buttons are hidden, not grayed out (workout menu, exercise menu, calendar, block hub). v178: workout menu gets Resume workout (reopen a finished workout; one finish record, no second recap) and Edit workout (add sets or exercises to a finished day without touching timer or status). v177: set sheet mic is an icon beside Notes and only adds spoken text to Notes; unsaved Notes text is kept when the sheet is closed without Save. v176: 35 real exercises added to the built-in catalog (published templates now use them instead of substitutes); published templates carry rest times from the per-type rule (compound 2.5 min, other 1.5 min). v175: four more published templates from RP free email templates (Hypertrophy 3 and 4 day, Women's Weight Training 3 and 5 day). v174: four published templates in Pick a template (Jeff Nippard and Dr. Mike Israetel programs read from their videos). v173: failure type picker lists True failure first, then Technical failure (UI sort only).
 // v106: no pinch-to-zoom (Jack, Oct 22). iOS Safari ignores user-scalable=no, so block its gesture events and two-finger moves too.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -66,8 +66,9 @@ function askOpen(o, res) {
     if (!inp.hidden) setTimeout(() => { grow(); inp.focus({ preventScroll: true }); }, 50);
   }
 }
-function popLayer(name) { // closed from the UI: drop the matching history entry
+function popLayer(name, later) { // closed from the UI: drop the matching history entry
   const i = layers.findIndex(l => l.name === name); if (i < 0) return;
+  if (!later) armCloseGuard(); // v193; later = the window was already hidden and guarded on the tap
   const l = layers[i]; layers.splice(i, 1); if (l.pushed === false) return; // never reached history: nothing to go back over
   ignorePop++; history.back();
 }
@@ -82,6 +83,40 @@ window.addEventListener('popstate', () => {
   if (ignorePop) { ignorePop--; return; }
   const l = layers.pop(); if (l) l.close();
 });
+
+// v193 (Jack, Dec 29, 2026): windows close on the tap, and a quick second tap must not hit what was behind the window.
+// After a window closes from a tap, a new tap near that spot that starts within 400 ms of the closing tap is ignored.
+// The check uses the taps' own event timestamps, so a slow phone that handles the second tap late still ignores it.
+// Taps elsewhere, later taps, keyboard activation and Android back are not affected.
+const CLOSE_GUARD_MS = 400, CLOSE_GUARD_PX = 110;
+let lastTapWall = 0, lastTapX = 0, lastTapY = 0, closeTapStamp = -1e9, closeGuardX = 0, closeGuardY = 0;
+let tapDownStamp = -1e9, tapIsNew = false;
+document.addEventListener('pointerdown', e => {
+  lastTapWall = Date.now(); lastTapX = e.clientX; lastTapY = e.clientY;
+  tapDownStamp = e.timeStamp; tapIsNew = true;
+  if (guardBlocksTap(tapDownStamp, e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
+}, true);
+function armCloseGuard() {
+  if (Date.now() - lastTapWall > 1000) return; // not closed by a tap (Android back, code): nothing to guard
+  closeTapStamp = tapDownStamp; closeGuardX = lastTapX; closeGuardY = lastTapY;
+}
+function guardBlocksTap(stamp, x, y) {
+  const dt = stamp - closeTapStamp;
+  if (!(dt >= 0 && dt <= CLOSE_GUARD_MS)) return false;
+  const dx = x - closeGuardX, dy = y - closeGuardY;
+  return dx * dx + dy * dy <= CLOSE_GUARD_PX * CLOSE_GUARD_PX;
+}
+function closeGuardHit(e) {
+  if (!e.clientX && !e.clientY && !e.detail && e.type !== 'touchend') return false; // keyboard activation, not a tap
+  if (e.type === 'touchend') { const t = e.changedTouches && e.changedTouches[0]; if (!t) return false; return tapIsNew && guardBlocksTap(tapDownStamp, t.clientX, t.clientY); }
+  return tapIsNew && guardBlocksTap(tapDownStamp, e.clientX, e.clientY);
+}
+['click', 'dblclick', 'pointerup', 'mousedown', 'mouseup', 'touchend'].forEach(type => document.addEventListener(type, e => {
+  if (closeGuardHit(e)) { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
+}, true));
+function afterClosePaint(fn) { // run the slow part of a close after the closed window has been painted away
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(fn, 0)));
+}
 
 // ---------- Config (hash setup link: #u=...&k=...) ----------
 if (location.hash.length > 1) {
@@ -329,7 +364,7 @@ function warmHTML(ex, i, list) {
   const pl = wu.k === 'plate', unit = wu.k === 'dumbbell' ? ' lb each' : ' lb';
   const row = (w, n, work) => '<li><button type="button" class="wuw"' + (pl ? ' data-pl="' + w + '"' : '') + '>' + w + unit + '</button> x ' + n + (work ? ' <span class="s2">working weight</span>' : '') + (pl ? '<div class="s2 wup" hidden>' + esc(platesFor(w, wu.bar)) + '</div>' : '') + '</li>';
   return '<details class="wu"><summary>Warm-up (not logged)</summary><ul>' + wu.steps.map(s => row(s.w, s.n)).join('') + row(wu.w, 'sets', true) + '</ul>' +
-    '<div class="s2">' + (pl ? 'Tap a weight to see plates (' + wu.bar + ' lb bar). ' : '') + warmRestText(ex, wu.steps.length, true) + '</div></details>';
+    (pl ? '<div class="s2">Tap a weight to see plates (' + wu.bar + ' lb bar).</div>' : '') + '</details>'; // v193: no rest-time description on screen
 }
 // Coach warm-ups ('Warm-ups: bar x 10, 135 x 5' in the program): listed before the working sets, logged with failure type 'warm-up'.
 // v135 (Jack, Nov 9): percentage ramps ('Warm-ups: 50% x 8, 70% x 5, 80% x 3, 88% x 1-2, 95% x 1 of the top set') follow today's top-set target, snapped to real plate loads.
@@ -406,16 +441,6 @@ function addWarmSet(ex) {
   if (txt.length > setMax()) { toast('Not saved: too many added warm-up sets for this exercise.', 7000); return false; }
   setDayVal(ex, 'wadd', txt);
   return true;
-}
-function restWords(sec) {
-  sec = Math.round(+sec || 0);
-  return sec >= 60 && sec % 30 === 0 ? (sec / 60) + ' min' : sec + ' sec';
-}
-function warmRestText(ex, count, guide) {
-  const gap = Math.max(30, warmupRestOf(ex)), end = restWords(workingRestOf(ex));
-  if (count <= 1) return 'Rest ' + end + ' after the last warm-up, before the first working set.';
-  const between = guide ? (gap === 45 ? 'Rest about 45 sec between ramp sets.' : 'Rest ' + restWords(gap) + ' between ramp sets.') : 'Rest ' + restWords(gap) + ' between warm-ups.';
-  return between + ' Rest ' + end + ' before the first working set.';
 }
 function baseCoachWarm(ex) { if (!ex || isStretch(ex)) return []; let gap = null; try { gap = warmupRestOf(ex); } catch (e) {} const end = workingRestOf(ex); const pw = pctWarm(ex); if (pw) return warmBudgetFit(pw, gap, end); const b = ex.note && ex.note.warmups; if (!b || !b.length) return firstWarm(ex); const bar = barWeight(ex); return warmBudgetFit(lightRamp(ex, b.map(x => ({ w: x.w === 'bar' ? bar : x.w, n: x.n }))), gap, end); }
 // v192 (Jack, Dec 28, 2026): on a deload week, or the eased first week back, a planned warm-up must not be as heavy as (deload)
@@ -514,10 +539,6 @@ function warmRowsHTML(ex, worked) {
       '<button class="lg" data-wu="' + k + '" data-ex="' + name + '" aria-label="Log warm-up ' + (k + 1) + ' of ' + plan.length + '"' + ((k === nextWarm || testOn()) && logOK() ? '' : ' disabled') + '></button></div>' + pl(wv) + (w.cue ? '<div class="s2 wcue">' + esc(w.cue) + '</div>' : '') + '</li>';
   });
   h += ws.extra.filter(r => !priorWarm.has(r.set_id)).map(logged).join('');
-  if (h && !worked && (plan.length || ws.done.length)) {
-    const count = plan.filter((w, k) => ws.bySlot[k] || !warmSkipped(ex).has(k)).length + ws.extra.length;
-    if (count > 0) h += '<li class="s2 warm-rest">' + esc(warmRestText(ex, count, false)) + '</li>';
-  }
   return h ? '<li class="wgrp"><div class="wgh"><b>WARM-UP</b> <span>' + (firstAddedWarm >= 0 ? 'Warm-ups.' : 'Coach plan.') + ' Not counted in suggestions or weekly sets.</span>' + warmCapCue(ex) + '</div><ul class="wl">' + h + '</ul></li>' : '';
 }
 // v187 (Jack, Dec 22, 2026): elapsed warm-up time per exercise, from when its first warm-up set was logged until its first working set.
@@ -3784,6 +3805,7 @@ function setStretchMode(on, ex) {
   const per = on && ex && ex.single; $('sangs').style.display = per ? 'grid' : 'none'; $('angbox').style.display = on && !per ? 'block' : 'none';
 }
 function openForm(i, ts, row, preset) {
+  finishSheetClose(); // v193: finish a close still waiting for its paint before this window uses the form state
   const ex = row ? (exFor(row.exercise) || preset || { canonical: row.exercise, note: {}, single: !!row.left_reps, bodyweight: !!row.added_load }) : (preset || cardsFor()[i]);
   formEx = ex; repsTyped = false; editId = row ? row.set_id : null; doneTs = ts || Date.now();
   if (row) formWb = wbOf(row) || null; else if (!preset) formWb = null;
@@ -3874,29 +3896,59 @@ function sheetTop() { // after open, layout, and keyboard: put the popup at its 
 // Rule (Jack, Oct 20, 2026): backing out of a new set without logging leaves the previous rest timer running as if the form was never opened
 // (same start, so elapsed time keeps counting; target unchanged). Only a saved set ends that rest.
 let restSnap = null, warmNow = false, warmSlot = null, repWarned = false, formWb = null;
-let sheetSaving = false, sheetTapGuardUntil = 0;
-function hideSheetForSave() { // v185: hide the set sheet on the tap, before the save and redraw, so the window closes immediately
+let sheetBusy = false; // v193: one close or save per open set sheet, shared by Save, X, Cancel and the backdrop
+let sheetSeq = 0, sheetDoneSeq = 0, sheetPending = null;
+// v193 (Jack, Dec 29, 2026): Save, X, Cancel and the backdrop all close the set sheet through here.
+// It hides the sheet and arms the second-tap guard on the tap, then runs the slow work after the sheet has been painted away.
+// work(later) persists the set (Save) or restores the unsaved draft and rest timer (X, Cancel, backdrop).
+function closeLogSheet(work, fromPop) {
+  if (fromPop === true) { // Android back already removed this sheet's history entry
+    if (sheetBusy) return false; // a close or save from a tap is already under way
+    if (!$('sheet').classList.contains('open') && !formEx) return false;
+    $('sheet').classList.remove('open');
+    sheetBusy = true; const seq = ++sheetSeq;
+    try { work(false); } finally { sheetDoneSeq = seq; sheetBusy = false; }
+    return true;
+  }
+  if (sheetBusy || !$('sheet').classList.contains('open')) return false;
+  sheetBusy = true; const seq = ++sheetSeq;
   $('sheet').classList.remove('open');
-  sheetTapGuardUntil = Date.now() + 400;
+  armCloseGuard();
+  const run = () => {
+    if (sheetPending !== run) return;
+    sheetPending = null;
+    try { work(true); }
+    catch (err) { sheetWorkFailed(err); }
+    finally { sheetDoneSeq = seq; if (sheetSeq === seq) sheetBusy = false; }
+  };
+  sheetPending = run;
+  afterClosePaint(run);
+  return true;
 }
-function afterSheetPaint(fn) {
-  requestAnimationFrame(() => requestAnimationFrame(() => { try { fn(); } finally { sheetSaving = false; } }));
+function finishSheetClose() { // a new log window waits for the previous close's slow work, so old form state never leaks into it
+  if (sheetPending) sheetPending();
 }
-document.addEventListener('click', e => {
-  if (Date.now() < sheetTapGuardUntil) { e.preventDefault(); e.stopPropagation(); }
-}, true);
-function closeForm(fromPop, saved) {
+function sheetWorkFailed(err) { // the entry stays in the sheet: show it again with the error
+  try { console.error(err); } catch (e) {}
+  if ($('sheet').classList.contains('open')) return;
+  $('sheet').classList.add('open');
+  if (!layerOpen('sheet')) pushLayer('sheet', () => closeForm(true));
+  $('ferr').textContent = 'Not saved. Your entry is still here. Tap Save set to try again.';
+}
+function closeForm(fromPop, saved) { closeLogSheet(() => finishCloseForm(fromPop, saved), fromPop); }
+function finishCloseForm(fromPop, saved) {
   if (formEx && !saved) saveNoteDraft(); // v177: keep an unsaved note; a saved set drops its note draft
   if (formEx && !editId && warmNow && warmSlot != null) { flPlates(); const w = coachWarm(formEx)[warmSlot], k = wDraftKey(formEx, warmSlot), l = $('fl').value.trim(), r = $('fr').value.trim(), od = jget('coach_draft', null); // v148: warm-ups keep an edited weight after Cancel, like working sets
     if (w && ((l && l !== String(w.w)) || (r && r !== String(w.n)))) jset('coach_draft', Object.assign({ k, load: l, reps: r }, ((jget('coach_draft', null) || {}).nd ? { nd: jget('coach_draft', null).nd } : {}))); else if (od && od.k === k) { if (od.nd) { delete od.k; delete od.load; delete od.reps; jset('coach_draft', od); } else LS.removeItem('coach_draft'); } }
   if (formEx && !editId && formBase) { flPlates(); const l = $('fl').value.trim(), od = jget('coach_draft', null); if (l && l !== String(formBase.load)) { if (!formSug || String(formSug.load) !== l) reEstimate(); const s = formSug && String(formSug.load) === l ? formSug : null; jset('coach_draft', Object.assign({ k: draftKey(), load: l, reps: s ? String(s.reps) : '', why: s ? s.why : '' }, ((jget('coach_draft', null) || {}).nd ? { nd: jget('coach_draft', null).nd } : {}))); } else if (od && od.nd) { delete od.k; delete od.load; delete od.reps; delete od.why; jset('coach_draft', od); } else LS.removeItem('coach_draft'); }
-  if (formEx && !editId && !editOn()) { const t = getT(); if (t && t.firstSide) { t.hidden = true; t.firstSide = false; setT(t); } else if (restSnap && (!t || (t.hidden && t.start === restSnap.start))) setT(restSnap); } restSnap = null; formWb = null; $('sheet').classList.remove('open'); stopHold(); formEx = null; editId = null; stopRec(); if (fromPop !== true) popLayer('sheet'); if (S) applyState(S, false); }
+  if (formEx && !editId && !editOn()) { const t = getT(); if (t && t.firstSide) { t.hidden = true; t.firstSide = false; setT(t); } else if (restSnap && (!t || (t.hidden && t.start === restSnap.start))) setT(restSnap); } restSnap = null; formWb = null; $('sheet').classList.remove('open'); stopHold(); formEx = null; editId = null; stopRec(); if (fromPop !== true) popLayer('sheet', true);
+  if (S) applyState(S, false); }
 $('fn').addEventListener('input', saveNoteDraft); // v177: keep the unsaved note as it is typed or dictated
-$('fcancel').onclick = closeForm; $('fxc').onclick = closeForm;
+$('fcancel').onclick = () => closeForm(); $('fxc').onclick = () => closeForm();
 $('fdel').onclick = async () => { const id = editId; if (!(await askBox({ title: 'Delete this set?', ok: 'Delete', danger: true }))) return; closeForm(); deleteSet(id, false); };
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeForm(); });
 $('fsave').onclick = () => {
-  if (sheetSaving || !$('sheet').classList.contains('open')) return; // v185: one save per open sheet
+  if (sheetBusy || !$('sheet').classList.contains('open')) return; // v185/v193: one save per open sheet
   const ex = formEx;
   if (ex && isStretch(ex)) return saveStretch(ex);
   if (ex && ex.canonical && (dayVal(ex, 'pain') || 'none') !== formPain && (editId || formPain !== 'none')) putSetting(ex.canonical, 'pain:' + viewId, formPain === 'none' ? '' : formPain);
@@ -3922,16 +3974,16 @@ $('fsave').onclick = () => {
     if (x) fields.notes = (fields.notes ? fields.notes + ' | ' : '') + x;
   }
   if (editId) {
+    closeLogSheet(() => {
     try { const er = viewRows(true).find(x => x.set_id === editId); if (er && isWarm(er) && fields.failure_type !== 'warm-up') { const ws = warmSlots(ex), k = Object.keys(ws.bySlot).find(k => ws.bySlot[k].set_id === editId); if (k != null) { const m = jget(wuseKey(ex), {}); m[k] = editId; jset(wuseKey(ex), m); } } } catch (e) {} // v148: a logged warm-up changed to a working set uses up its slot
     const q = getQ(), pi = q.findIndex(x => x.action === 'log' && x.set.set_id === editId);
     if (pi >= 0) { const tg = (String(q[pi].set.notes || '').match(GYM_RE) || [])[0]; Object.assign(q[pi].set, fields); if (tg && !String(q[pi].set.notes).includes(tg.trim())) q[pi].set.notes = ((q[pi].set.notes || '') + ' ' + tg.trim()).trim(); setQ(q); if (!testOn()) flush(); }
     else enqueue({ action: 'edit', set_id: editId, fields });
-    sheetSaving = true; hideSheetForSave();
-    afterSheetPaint(() => { clearNoteDraft(); closeForm(false, true); }); return; // v177: saved, so drop this sheet's note draft
+      clearNoteDraft(); finishCloseForm(false, true);
+    }); return; // v177: saved, so drop this sheet's note draft. v193: shared close, save runs after the sheet is hidden
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
-  sheetSaving = true; hideSheetForSave();
-  afterSheetPaint(() => {
+  closeLogSheet(() => {
   const before = viewRows();
   const ed = editOn(); // v178: a set added in edit mode keeps this workout's id and date and never starts or changes a timer
   const firstNoStart = !ed && !workoutRows().length && !manualStart();
@@ -3942,7 +3994,7 @@ $('fsave').onclick = () => {
   if (ed) { /* v178: no timer change */ }
   else if (t && !t.hidden) { t.target = nt.target; t.next = nt.next; t.firstSide = false; t.hidden = !!nt.last; t.exercise = ex.canonical; setT(t); }
   else { t = { start: doneTs, exercise: ex.canonical, target: nt.target, next: nt.next, hidden: !!nt.last }; setT(t); }
-  clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
+  clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet', true);
   if (mrmAdd && ex.added && formSetIdx === 0) mrmFill(ex, set);
   mrmAdd = false;
   update(); feedback(ex, set, before, prevRest, t ? t.target : 120, formSug);
@@ -3979,22 +4031,22 @@ function saveStretch(ex) {
   }
   const fields = { load: ang, reps, failure_type: 'not to failure', notes: $('fn').value.trim(), drops: '', left_reps: L, right_reps: Rr, added_load: '', bodyweight: '', total_load: '' };
   if (editId) {
+    closeLogSheet(() => {
     const q = getQ(), pi = q.findIndex(x => x.action === 'log' && x.set.set_id === editId);
     if (pi >= 0) { const tg = (String(q[pi].set.notes || '').match(GYM_RE) || [])[0]; Object.assign(q[pi].set, fields); if (tg && !String(q[pi].set.notes).includes(tg.trim())) q[pi].set.notes = ((q[pi].set.notes || '') + ' ' + tg.trim()).trim(); setQ(q); if (!testOn()) flush(); }
     else enqueue({ action: 'edit', set_id: editId, fields });
-    sheetSaving = true; hideSheetForSave();
-    afterSheetPaint(() => { clearNoteDraft(); closeForm(false, true); }); return; // v177: saved, so drop this sheet's note draft
+      clearNoteDraft(); finishCloseForm(false, true);
+    }); return; // v177: saved, so drop this sheet's note draft. v193: shared close, save runs after the sheet is hidden
   }
   const set = Object.assign({ set_id: uid(), client_ts: doneTs, exercise: ex.canonical, workout: viewId }, fields);
-  sheetSaving = true; hideSheetForSave();
-  afterSheetPaint(() => {
+  closeLogSheet(() => {
   const ed = editOn(); // v178: edit mode keeps the workout's id and date and never starts or changes a timer
   const firstNoStart = !ed && !workoutRows().length && !manualStart();
   if (firstNoStart) jset(WSK(), { wid: viewId, ts: doneTs });
   enqueue({ action: 'log', date: ed ? nyDate(doneTs) : S.today, set });
   const nt = nextTarget(ex.canonical);
   if (!ed) setT({ start: Date.now(), exercise: ex.canonical, target: nt.target || 60, next: nt.next, hidden: !!nt.last });
-  clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet');
+  clearNoteDraft(); keepNoteDrafts(); formEx = null; formWb = null; restSnap = null; stopRec(); popLayer('sheet', true);
   update(); const aft = () => { if (!ed && nt.last) finishPrompt(); }; if (firstNoStart && (bdayFirstLog(aft) || firstLogQuote(aft))) return; aft();
   });
 }

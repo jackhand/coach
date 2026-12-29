@@ -129,8 +129,9 @@ module.exports = function (test) {
         const list = env2.t.cardsFor();
         const ibp = list.find(c => c.canonical === 'Incline barbell press');
         const html = env2.t.warmHTML(ibp, list.indexOf(ibp), list);
-        assert(html.includes('Rest about 45 sec between ramp sets.'), 'Expected 45 sec in warmHTML, got: ' + html);
-        assert(!html.includes('Rest about 1 min'), 'Must not mention 1 min');
+        assert(html.includes('<summary>Warm-up (not logged)</summary>'), 'warm-up guide missing: ' + html);
+        assert(!/between ramp sets|before the first working set/.test(html), 'v193: no rest text in the warm-up guide: ' + html);
+        assert.strictEqual(env2.t.warmupRestOf(ibp), 45, 'timer still rests 45 s between warm-ups');
       } finally { env2.cleanup(); }
     } finally { env.cleanup(); }
   });

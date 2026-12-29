@@ -106,7 +106,7 @@ module.exports = function (test) {
         const name = 'Barbell bench press', ex = card(env, name);
         assert.strictEqual(env.t.coachWarm(ex).length, 1);
         const html = env.t.setsHTML(ex);
-        assert(html.includes('Rest ' + words + ' after the last warm-up, before the first working set.'), html);
+        assert(!/before the first working set|warm-rest/.test(html), 'v193: no rest note on screen: ' + html); // v193
         put(env, name, 'warm-up', 135);
         assert.strictEqual(target(env, name), expected, rest || 'missing rest');
         put(env, name, 'technical', 200);
@@ -169,14 +169,15 @@ module.exports = function (test) {
       assert.strictEqual(plan[3].w, 205);
       assert.strictEqual(t.warmBudgetSec(4, 45, 180), 455);
       assert.strictEqual(t.warmBudgetSec(5, 45, 180), 535);
-      assert(t.setsHTML(b).includes('Rest 45 sec between warm-ups. Rest 3 min before the first working set.'));
-      assert(t.setsHTML(card(env, 'Hammer curl')).includes('Rest 45 sec between warm-ups. Rest 1.5 min before the first working set.'));
+      assert(!/before the first working set|between warm-ups|warm-rest/.test(t.setsHTML(b)), 'v193: no rest note on screen');
+      assert(!/before the first working set|between warm-ups|warm-rest/.test(t.setsHTML(card(env, 'Hammer curl'))), 'v193: no rest note on screen');
       add(env, b.canonical);
       assert.strictEqual(t.coachWarm(card(env, b.canonical)).length, 5, 'manual warm-up is not trimmed by the budget');
 
       const list = t.cardsFor(), i = list.findIndex(c => c.canonical === 'Incline barbell press');
       const guide = t.warmHTML(list[i], i, list);
-      assert(guide.includes('Rest 2 min after the last warm-up, before the first working set.'), guide);
+      assert(guide.includes('<details class="wu">'), guide);
+      assert(!/before the first working set|between ramp sets/.test(guide), 'v193: no rest text in the warm-up guide: ' + guide);
     } finally { env.cleanup(); }
   });
 

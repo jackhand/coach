@@ -15,6 +15,7 @@ const files = [
   'warmup-v192.test.js',
   'state.test.js',
   'static.test.js',
+  'v193.test.js',
 ];
 
 async function main() {

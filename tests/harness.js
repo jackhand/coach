@@ -224,7 +224,7 @@ function createAppEnv(opts) {
     applyState, setView, setSig: v => { sig = v; },
     cardsFor, rowsFor, lastSession, basisOf, suggest, suggestRaw, suggestRaw0, repRange, stepFor, weightSteps, snapW, brzyckiRepsAt,
     holdW, stallOf, isDeload, backNow, isMainLift, viewWeek,
-    coachWarm, warmBudgetSec, warmBudgetFit, warmCapText, warmHTML, warmFor, warmupRestOf, nextTarget, WARMUP_REST, DEFAULT_WORK_REST, workingRestOf, warmRestText, warmSlots, warmRowsToday, warmRowsHTML, skipWarmSlot, addWarmSet, canAddWarm, getT, setT, logRow, syncTimer, editOn, WU_CAP_SOFT, WU_CAP_HARD,
+    coachWarm, warmBudgetSec, warmBudgetFit, warmCapText, warmHTML, warmFor, warmupRestOf, nextTarget, WARMUP_REST, DEFAULT_WORK_REST, workingRestOf, warmSlots, warmRowsToday, warmRowsHTML, skipWarmSlot, addWarmSet, canAddWarm, getT, setT, logRow, syncTimer, editOn, WU_CAP_SOFT, WU_CAP_HARD,
     idOf, nameOf, dispName, renameCheck, renameExercise, exInfo, catalog, keysOf, sameEx,
     enqueue, flush, getQ, setQ, getRQ, setRQ, bodyFor,
     deleteSet, resumeWorkout, toggleEdit, exitEdit, editOn, canResume, wStatus,
