@@ -14,7 +14,7 @@ function setup(viewId, rows) {
 }
 
 module.exports = function (test) {
-  test('45s default between planned warm-ups, 120s after final planned warm-up, normal rest between working sets', () => {
+  test('45s default between planned warm-ups, working-set rest after final planned warm-up, normal rest between working sets', () => {
     const env = setup('W3-tuesday');
     try {
       const now = Date.now();
@@ -42,7 +42,7 @@ module.exports = function (test) {
     } finally { env.cleanup(); }
   });
 
-  test('program warm-up rest override respected (bench 90s between warm-ups, 120s before Set 1)', () => {
+  test('program warm-up rest override respected (bench 90s between warm-ups, 150s before Set 1)', () => {
     const env = setup('W3-monday');
     try {
       const now = Date.now();
@@ -63,11 +63,11 @@ module.exports = function (test) {
         date: env.t.S.today, workout: 'W3-monday', exercise: 'Barbell bench press',
         load: '225', reps: '2', failure_type: 'warm-up', logged_at: new Date(now + 3000).toISOString(),
       }));
-      assert.strictEqual(env.t.nextTarget('Barbell bench press').target, 120, 'After final bench warm-up rest is 120s');
+      assert.strictEqual(env.t.nextTarget('Barbell bench press').target, 150, 'After final bench warm-up rest is 150s');
     } finally { env.cleanup(); }
   });
 
-  test('manual warm-up after planned warm-ups and Set 1 logged as warm-up on 0-warmup lift both rest 120s', () => {
+  test('manual warm-up after planned warm-ups and Set 1 logged as warm-up on 0-warmup lift both use working-set rest', () => {
     const env = setup('W3-tuesday');
     try {
       const now = Date.now();
@@ -76,9 +76,9 @@ module.exports = function (test) {
         date: env.t.S.today, workout: 'W3-tuesday', exercise: 'Cable lateral raise',
         load: '10', reps: '12', failure_type: 'warm-up', logged_at: new Date(now + 1000).toISOString(),
       }));
-      assert.strictEqual(env.t.nextTarget('Cable lateral raise').target, 120, '0-warmup lift Set 1 warm-up -> 120s');
+      assert.strictEqual(env.t.nextTarget('Cable lateral raise').target, 90, '0-warmup lift Set 1 warm-up -> 90s');
 
-      // Manual extra warm-up on OHP after planned ones -> 120s
+      // Manual extra warm-up on OHP after planned ones -> working-set rest
       [35, 60, 65].forEach((w, i) => {
         env.t.S.rows.push(makeRow({
           date: env.t.S.today, workout: 'W3-tuesday', exercise: 'Seated dumbbell overhead press',

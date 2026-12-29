@@ -10,6 +10,7 @@ const files = [
   'exlist.test.js',
   'suggest.test.js',
   'warmup.test.js',
+  'warmup-v190.test.js',
   'state.test.js',
   'static.test.js',
 ];
