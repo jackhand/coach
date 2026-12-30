@@ -230,7 +230,8 @@ function createAppEnv(opts) {
     deleteSet, resumeWorkout, toggleEdit, exitEdit, editOn, canResume, wStatus,
     mrmFill, methodOf, plannedCount, dayVal, setDayVal, putSetting, getSetting, setTxt,
     warmNextSet: v => { warmNext = v; }, weekSets, closeMenu, openMenu, openProg, progMinOff, setsHTML, setDrops, get drops() { return drops; }, spanOf,
-    APP_VERSION,
+    APP_VERSION, openForm, openEdit, closeForm, finishSheetClose, formFailureType,
+    setFormWb: v => { formWb = v; },
   };
   window.coachReady = true;`;
 

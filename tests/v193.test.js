@@ -195,7 +195,7 @@ module.exports = async function (test) {
     } finally { env.cleanup(); }
   });
 
-  test('v193: version is 193 everywhere', () => {
-    assert.strictEqual(createAppEnv().t.APP_VERSION, 193);
+  test('v193: version is 193 or later', () => {
+    assert(createAppEnv().t.APP_VERSION >= 193);
   });
 };

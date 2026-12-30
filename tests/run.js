@@ -16,6 +16,7 @@ const files = [
   'state.test.js',
   'static.test.js',
   'v193.test.js',
+  'v194.test.js',
 ];
 
 async function main() {
